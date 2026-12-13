@@ -1,0 +1,81 @@
+# Every pushed tag builds Oxide.Ext.FerritePort.dll and attaches it to a GitHub release with
+# the same name, next to the source archives GitHub adds by itself. The release description is
+# composed from the tagged commit: first what is new in that version, from
+# .github/changelog/<tag>.md (also the message of the annotated tag), then the version of
+# rust-ferrite-port the engines come from, then the text that is the same for every version,
+# from .github/release-notes.md.
+#
+# GitHub's source archives do not include submodules: the description names the version of
+# rust-ferrite-port the DLL is built with, and the README explains git clone --recursive.
+#
+# A tag can be deleted and pushed again: the release is then rebuilt from scratch on the new
+# commit, so it never keeps the DLL or the notes of the previous one.
+name: Release
+
+on:
+  push:
+    tags:
+      - '*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    # Pushing the deletion of a tag is a push event too: there is nothing to build for it.
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the tagged commit, with the engines
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+          # The tags of the submodule say which version of rust-ferrite-port it is.
+          fetch-depth: 0
+
+      - name: Fetch the tags of the engines
+        run: git -C external/rust-ferrite-port fetch --tags --quiet
+
+      - name: Set up .NET 11
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Build the extension
+        shell: pwsh
+        run: |
+          # v1.2.0 -> 1.2.0: the version of the DLL, shown in the server log.
+          $version = $env:GITHUB_REF_NAME -replace '^v', ''
+          ./Build-Extension.ps1 -Version $version
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A release left over from an earlier push of the same tag is removed first. Deleting
+          # the tag on GitHub turns its release into a draft, which would otherwise stay behind.
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release delete "$GITHUB_REF_NAME" --yes
+          fi
+
+          notes_file="$RUNNER_TEMP/release-notes.md"
+          : > "$notes_file"
+          changelog=".github/changelog/${GITHUB_REF_NAME}.md"
+          if [ -f "$changelog" ]; then
+            # Its first line is the subject of the tag message: the release has its own title.
+            # The blank lines that follow it go too.
+            tail -n +2 "$changelog" | sed '/./,$!d' >> "$notes_file"
+            printf '\n' >> "$notes_file"
+          fi
+
+          engines="$(git -C external/rust-ferrite-port describe --tags --always)"
+          printf 'Built with the engines of [rust-ferrite-port %s](https://github.com/scalbox/rust-ferrite-port/tree/%s).\n' \
+            "$engines" "$engines" >> "$notes_file"
+
+          if [ -f .github/release-notes.md ]; then
+            printf '\n---\n\n' >> "$notes_file"
+            cat .github/release-notes.md >> "$notes_file"
+          fi
+
+          gh release create "$GITHUB_REF_NAME" dist/Oxide.Ext.FerritePort.dll --verify-tag \
+            --title "Oxide.Ext.FerritePort $GITHUB_REF_NAME" --notes-file "$notes_file"

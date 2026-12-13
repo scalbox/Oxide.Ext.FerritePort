@@ -1,0 +1,61 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The extension compiles against the assemblies of a Ferrite server with Oxide installed, never
+    shipped with it: the server already has them. Build-Extension.ps1 passes their folders as
+    FerriteBin (Ferrite's bin) and OxideDir (the folder of Oxide.Core.dll), and the version of
+    rust-ferrite-port the engines come from as EnginesVersion.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <RootNamespace>Oxide.Ext.FerritePort</RootNamespace>
+    <AssemblyName>Oxide.Ext.FerritePort</AssemblyName>
+    <Version>0.0.0</Version>
+    <Authors>Scalbox</Authors>
+    <Description>Ports Unity-era Rust plugins and extensions to Ferrite while the server loads them.</Description>
+    <RepositoryUrl>https://github.com/scalbox/Oxide.Ext.FerritePort</RepositoryUrl>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Deterministic>true</Deterministic>
+    <DebugType>none</DebugType>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <!-- Only the sources listed below: the submodule holds .cs files that are not part of it. -->
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
+    <!-- Roslyn 5.12 is built against System.Runtime 10: the runtime unifies it with 11. -->
+    <NoWarn>$(NoWarn);CS1701;CS1702</NoWarn>
+    <EnginesVersion Condition="'$(EnginesVersion)' == ''">unknown</EnginesVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="src/**/*.cs" />
+    <!-- The engines of rust-ferrite-port, compiled from the submodule: one copy for both. -->
+    <Compile Include="external/rust-ferrite-port/common/FerritePluginFixer.cs" Link="Engines/FerritePluginFixer.cs" />
+    <Compile Include="external/rust-ferrite-port/common/UnityToFerritePatcher.cs" Link="Engines/UnityToFerritePatcher.cs" />
+    <!-- The shims are appended to plugins as text, not compiled; shims.json says which names
+         insert each one. -->
+    <EmbeddedResource Include="external/rust-ferrite-port/common/shims/*.cs" LogicalName="Shims.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="external/rust-ferrite-port/common/shims/shims.json" LogicalName="Shims.shims.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="EnginesVersion" Value="$(EnginesVersion)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="Oxide.Core" HintPath="$(OxideDir)/Oxide.Core.dll" Private="false" />
+    <Reference Include="Oxide.Common" HintPath="$(OxideDir)/Oxide.Common.dll" Private="false" />
+    <!-- Oxide.References embeds its own Mono.Cecil, Newtonsoft and more: behind an alias, its
+         types do not clash with Ferrite's. -->
+    <Reference Include="Oxide.References" HintPath="$(OxideDir)/Oxide.References.dll" Private="false" Aliases="OxideReferences" />
+    <Reference Include="Oxide.Publicize" HintPath="$(OxideDir)/Oxide.Publicize.dll" Private="false" />
+    <Reference Include="Ferrite.Mods.Fix" HintPath="$(FerriteBin)/Ferrite.Mods.Fix.dll" Private="false" />
+    <Reference Include="Microsoft.CodeAnalysis" HintPath="$(FerriteBin)/Microsoft.CodeAnalysis.dll" Private="false" />
+    <Reference Include="Microsoft.CodeAnalysis.CSharp" HintPath="$(FerriteBin)/Microsoft.CodeAnalysis.CSharp.dll" Private="false" />
+    <Reference Include="Mono.Cecil" HintPath="$(FerriteBin)/Mono.Cecil.dll" Private="false" />
+    <Reference Include="Mono.Cecil.Rocks" HintPath="$(FerriteBin)/Mono.Cecil.Rocks.dll" Private="false" />
+    <Reference Include="0Harmony" HintPath="$(FerriteBin)/0Harmony.dll" Private="false" />
+  </ItemGroup>
+
+</Project>

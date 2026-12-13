@@ -1,0 +1,28 @@
+# Build output
+bin/
+obj/
+dist/
+*.user
+
+# Assemblies and tools downloaded to build (Rust from Steam, Oxide for Ferrite): never committed
+sdk/
+packages/
+*.nupkg
+
+# Work folder: commit message, test copies of fixed plugins and extensions
+work/
+
+# JetBrains Rider
+.idea/
+*.sln.iml
+*.DotSettings.user
+
+# Visual Studio and VS Code
+.vs/
+.vscode/
+*.suo
+
+# Operating system
+Thumbs.db
+desktop.ini
+.DS_Store

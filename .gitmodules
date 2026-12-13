@@ -1,0 +1,3 @@
+[submodule "external/rust-ferrite-port"]
+	path = external/rust-ferrite-port
+	url = https://github.com/scalbox/rust-ferrite-port.git
