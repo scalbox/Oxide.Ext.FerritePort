@@ -13,16 +13,17 @@ namespace Oxide.Ext.FerritePort
     /// The '// Reference: Unity.X' lines of plugins, for a Unity assembly Ferrite lacks.
     /// </summary>
     /// <remarks>
-    /// Oxide reads a plugin's '// Reference:' lines while it prepares the compilation
-    /// (Compilation.PreparseScript), before any source fixer runs: ModFix and the plugin fixes
-    /// only see the source when it is compiled. When a line names an assembly that does not exist,
-    /// such as Unity.Mathematics or Unity.Burst, Oxide drops the plugin right there ("Assembly
-    /// referenced by ... plugin does not exist"), and no fixer ever sees it. Yet Ferrite has the
-    /// counterparts (Ferrite.Mathematics; Ferrite.Jobs, which holds Ferrite.Burst), and ModFix
-    /// turns 'using Unity.X;' into 'using Ferrite.X;'. So a prefix on
-    /// Compilation.AddReference(plugin, name) replaces the name with the Ferrite assembly, by the
-    /// rule of the plugin converter (FerritePluginFixer.FerriteReferenceFor), and the plugin goes
-    /// on to the fixers like any other. The file is not touched.
+    /// The framework reads a plugin's '// Reference:' lines while it prepares the compilation,
+    /// before any source fixer runs: ModFix and the plugin fixes only see the source when it is
+    /// compiled. When a line names an assembly that does not exist, such as Unity.Mathematics or
+    /// Unity.Burst, Oxide drops the plugin right there ("Assembly referenced by ... plugin does
+    /// not exist") and Carbon compiles it without the reference ("Couldn't find reference"), so
+    /// no fixer can help. Yet Ferrite has the counterparts (Ferrite.Mathematics; Ferrite.Jobs,
+    /// which holds Ferrite.Burst), and ModFix turns 'using Unity.X;' into 'using Ferrite.X;'. So
+    /// the name is replaced with the Ferrite assembly before the framework looks for it, by the
+    /// rule of the plugin converter (FerritePluginFixer.FerriteReferenceFor): a prefix on
+    /// Compilation.AddReference(plugin, name) on Oxide, on ScriptCompilationThread.Start on
+    /// Carbon. The plugin then goes on to the fixers like any other. The file is not touched.
     /// </remarks>
     internal static class ReferenceFixes
     {
@@ -35,63 +36,74 @@ namespace Oxide.Ext.FerritePort
         private static Dictionary<string, List<string>> _namespaces;
 
         /// <summary>
-        /// Harmony prefix on Compilation.AddReference(CompilablePlugin, string): __0 is the plugin,
-        /// __1 the assembly name of its '// Reference:' line, replaced when Ferrite lacks it.
+        /// The Ferrite assembly that replaces the name of a '// Reference:' line, when the name is
+        /// a Unity assembly Ferrite lacks. Says in the log what was replaced, or that nothing can
+        /// replace it. Never throws.
         /// </summary>
-        /// <param name="__0">
-        /// Harmony passes the first argument of AddReference: the CompilablePlugin whose line is read,
-        /// taken as object because the type is Oxide's. Only its Name is read, for the log.
-        /// </param>
-        /// <param name="__1">
-        /// Harmony passes the second argument by reference: the assembly name of the '// Reference:'
-        /// line. Rewritten to the Ferrite assembly when the name is a Unity assembly Ferrite lacks and
-        /// one replaces it; AddReference then goes on with the new name. Left as it is otherwise.
-        /// </param>
-        public static void BeforeAddReference(object __0, ref string __1)
+        /// <param name="plugin">The plugin's file name, such as MyPlugin.cs, or null when unknown.</param>
+        /// <param name="name">The assembly name of the line, without .dll.</param>
+        /// <returns>
+        /// The Ferrite assembly's name; null when the name is left as it is: it exists, it is not
+        /// a Unity assembly, the plugin is left alone, or nothing replaces it.
+        /// </returns>
+        public static string Replacement(string plugin, string name)
         {
             try
             {
-                var name = __1;
                 if (name == null || !FerritePluginFixer.IsMissingUnityAssembly(name, AssemblyExists))
                 {
-                    return;
+                    return null;
                 }
 
-                var plugin = PluginName(__0);
                 if (plugin != null && PortConfig.Current.IsIgnored(StatusBoard.Plugins, plugin))
                 {
-                    return;
+                    return null;
                 }
 
+                // Oxide drops a plugin whose reference is missing; Carbon compiles it without it.
+#if CARBON
+                const string Outcome = "Carbon compiles the plugin without it";
+                const string Avoided = "Carbon would compile the plugin without it";
+#else
+                const string Outcome = "Oxide does not compile the plugin";
+                const string Avoided = "Oxide would not compile the plugin";
+#endif
                 var replacement = FerritePluginFixer.FerriteReferenceFor(name, AssemblyExists, NamespaceHolders);
                 if (replacement == null)
                 {
                     PortLog.Warning((plugin ?? "a plugin") + ": '// Reference: " + name + "' names an assembly Ferrite lacks,"
-                        + " and no Ferrite assembly replaces it: Oxide does not compile the plugin");
-                    return;
+                        + " and no Ferrite assembly replaces it: " + Outcome);
+                    return null;
                 }
 
-                __1 = replacement;
                 PortLog.Info((plugin ?? "a plugin") + ": '// Reference: " + name + "' -> " + replacement
-                    + " (" + name + ".dll does not exist on Ferrite, Oxide would not compile the plugin)");
+                    + " (" + name + ".dll does not exist on Ferrite, " + Avoided + ")");
+                return replacement;
             }
             catch (Exception exception)
             {
-                // Oxide goes on with the name as it was.
-                PortLog.Error("Could not check the reference " + __1, exception);
+                // The framework goes on with the name as it was.
+                PortLog.Error("Could not check the reference " + name, exception);
+                return null;
             }
         }
 
-        /// <summary>Whether the server has an assembly of that name, where Oxide looks for one.</summary>
+        /// <summary>
+        /// Whether the server has an assembly of that name, where the framework looks for one:
+        /// Ferrite's bin, oxide/extensions or carbon/extensions, the runtime's folder, and Oxide's
+        /// folder on Oxide, carbon/managed/lib on Carbon.
+        /// </summary>
         /// <param name="name">The assembly name, without .dll.</param>
-        /// <returns>
-        /// True when name.dll is in Ferrite's bin, Oxide's folder, oxide/extensions or the runtime's
-        /// folder.
-        /// </returns>
+        /// <returns>True when name.dll is in one of those folders.</returns>
         private static bool AssemblyExists(string name)
         {
             var file = name + ".dll";
-            return new[] { ServerPaths.FerriteBin, ServerPaths.OxideDir, ServerPaths.UserExtensions, ServerPaths.RuntimeDir }
+#if CARBON
+            var framework = Carbon.Core.Defines.GetLibFolder();
+#else
+            var framework = ServerPaths.OxideDir;
+#endif
+            return new[] { ServerPaths.FerriteBin, framework, ServerPaths.UserExtensions, ServerPaths.RuntimeDir }
                 .Any(folder => !string.IsNullOrEmpty(folder) && File.Exists(Path.Combine(folder, file)));
         }
 
@@ -169,16 +181,6 @@ namespace Oxide.Ext.FerritePort
             }
 
             return namespaces;
-        }
-
-        /// <summary>The plugin's file name, from CompilableFile.Name, or null.</summary>
-        /// <param name="plugin">The CompilablePlugin Harmony passed, or null.</param>
-        /// <returns>The plugin's name with .cs, such as MyPlugin.cs; null when it cannot be read.</returns>
-        private static string PluginName(object plugin)
-        {
-            var field = plugin == null ? null : plugin.GetType().GetField("Name", BindingFlags.Public | BindingFlags.Instance);
-            var name = field != null ? field.GetValue(plugin) as string : null;
-            return name == null ? null : name + ".cs";
         }
     }
 }

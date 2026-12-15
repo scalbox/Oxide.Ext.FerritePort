@@ -87,8 +87,8 @@ namespace Oxide.Ext.FerritePort
             catch (Exception exception)
             {
                 PortLog.Warning("Could not move " + ServerPaths.OwnFileName + " into " + ServerPaths.Hint(ServerPaths.OxideDir)
-                    + " (" + exception.Message + "): it keeps loading from oxide/extensions, and the extensions listed"
-                    + " before it are loaded again at every start");
+                    + " (" + exception.Message + "): it keeps loading from oxide/extensions, and the extensions that"
+                    + " fail before it are loaded again, fixed, at every start");
             }
         }
 

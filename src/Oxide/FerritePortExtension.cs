@@ -38,28 +38,6 @@ namespace Oxide.Ext.FerritePort
             }
         }
 
-        /// <summary>The version of the DLL as MAJOR.MINOR.PATCH.</summary>
-        public static string VersionText
-        {
-            get
-            {
-                var version = typeof(FerritePortExtension).Assembly.GetName().Version;
-                return version.Major + "." + version.Minor + "." + version.Build;
-            }
-        }
-
-        /// <summary>The version of rust-ferrite-port the engines come from, written by the build.</summary>
-        public static string EnginesVersion
-        {
-            get
-            {
-                var attribute = typeof(FerritePortExtension).Assembly
-                    .GetCustomAttributes<AssemblyMetadataAttribute>()
-                    .FirstOrDefault(a => a.Key == "EnginesVersion");
-                return attribute != null ? attribute.Value : "unknown";
-            }
-        }
-
         /// <summary>
         /// Starts FerritePort when Oxide loads it: the log, the status, the Unity assemblies, the
         /// self-repair, the status command and the load hooks; then rescues the extensions that
@@ -69,9 +47,9 @@ namespace Oxide.Ext.FerritePort
         {
             Directory.CreateDirectory(ServerPaths.WorkDir);
             var config = PortConfig.Current;
-            PortFileLog.Start(config.LogDays, "FerritePort " + VersionText + ", engines of rust-ferrite-port "
-                + EnginesVersion + ", Oxide " + OxideMod.Version + ", " + RuntimeInformation.OSDescription);
-            PortLog.Info("Version " + VersionText + ", engines of rust-ferrite-port " + EnginesVersion);
+            PortFileLog.Start(config.LogDays, "FerritePort " + PortInfo.VersionText + ", engines of rust-ferrite-port "
+                + PortInfo.EnginesVersion + ", Oxide " + OxideMod.Version + ", " + RuntimeInformation.OSDescription);
+            PortLog.Info("Version " + PortInfo.VersionText + ", engines of rust-ferrite-port " + PortInfo.EnginesVersion);
             if (config.IgnoredPlugins.Count + config.IgnoredExtensions.Count > 0)
             {
                 PortLog.Info("Left alone, as " + ServerPaths.ConfigHint + " says: "
@@ -227,7 +205,7 @@ namespace Oxide.Ext.FerritePort
             foreach (var file in ExtensionRescue.Plan(toRescue))
             {
                 var name = Path.GetFileNameWithoutExtension(file);
-                PortLog.Info(Path.GetFileName(file) + " was not loaded before FerritePort: loading it again with the fixes, as "
+                PortLog.Info(Path.GetFileName(file) + " was not loaded before FerritePort started: loading it again with the fixes, as "
                     + (ExtensionRescue.RenamedTo(name) ?? name) + " until the next start");
                 Manager.LoadExtension(file);
             }

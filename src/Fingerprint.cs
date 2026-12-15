@@ -80,7 +80,7 @@ namespace Oxide.Ext.FerritePort
             get
             {
                 var version = typeof(Fingerprint).Assembly.GetName().Version;
-                return version + "/" + FerritePortExtension.EnginesVersion;
+                return version + "/" + PortInfo.EnginesVersion;
             }
         }
     }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds Oxide.Ext.FerritePort.dll into the dist folder.
+# Builds Oxide.Ext.FerritePort.dll and Carbon.Ext.FerritePort.dll into the dist folder.
 #
 # The launcher for Linux: it prepares the system with linux/setup.sh (git, the system libraries
 # pwsh and .NET need, and pwsh itself on .NET 11), then runs Build-Extension.ps1 with the same

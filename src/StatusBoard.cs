@@ -233,6 +233,7 @@ namespace Oxide.Ext.FerritePort
             }
 
             var outcome = again ? "reloaded" : "loaded";
+#if OXIDE
             if (kind == Extensions)
             {
                 var renamed = ExtensionRescue.RenamedTo(Path.GetFileNameWithoutExtension(name));
@@ -241,6 +242,7 @@ namespace Oxide.Ext.FerritePort
                     outcome += " as " + renamed + " until the next start";
                 }
             }
+#endif
 
             SetOutcome(kind, name, outcome, false);
         }
@@ -364,6 +366,18 @@ namespace Oxide.Ext.FerritePort
             }
         }
 
+        /// <summary>Whether FerritePort has seen a file since the server started.</summary>
+        /// <param name="kind"><see cref="Plugins"/> or <see cref="Extensions"/>.</param>
+        /// <param name="name">The file name.</param>
+        /// <returns>True when the status has a record of it.</returns>
+        public static bool Has(string kind, string name)
+        {
+            lock (Lock)
+            {
+                return Records.ContainsKey(Key(kind, name));
+            }
+        }
+
         /// <summary>The assembly names of the extensions FerritePort changed.</summary>
         /// <returns>The file names without ".dll", for example Oxide.Ext.MyExtension.</returns>
         public static string[] ChangedExtensions()
@@ -388,8 +402,8 @@ namespace Oxide.Ext.FerritePort
             {
                 var lines = new List<string>
                 {
-                    "FerritePort " + FerritePortExtension.VersionText + ", engines of rust-ferrite-port "
-                        + FerritePortExtension.EnginesVersion,
+                    "FerritePort " + PortInfo.VersionText + " for " + PortInfo.Framework
+                        + ", engines of rust-ferrite-port " + PortInfo.EnginesVersion,
                     "Server started " + ServerStarted()
                         + (_stoppedAt.HasValue ? ", stopped " + Time(_stoppedAt.Value) : ", updated " + Time(DateTime.Now))
                         + " (times are " + Zone() + ")",
@@ -409,6 +423,9 @@ namespace Oxide.Ext.FerritePort
                 }
 
                 lines.Add("Unity assemblies: " + UnityAssemblies.Describe());
+#if CARBON
+                lines.Add("Oxide for Ferrite's assemblies: " + OxidePackage.Describe());
+#endif
 
                 AddSection(lines, "Extensions", Extensions);
                 AddSection(lines, "Plugins", Plugins);

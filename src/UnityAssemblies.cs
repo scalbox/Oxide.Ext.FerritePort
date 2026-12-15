@@ -89,9 +89,14 @@ namespace Oxide.Ext.FerritePort
         {
             if (Present)
             {
-                _state = PortConfig.Current.DownloadUnityAssemblies
-                    ? "update check after the extensions are loaded"
-                    : DownloadOff;
+                // The check runs once the extensions are loaded on Oxide, once the server starts
+                // on Carbon (FerritePortCarbon.OnServerInitialized).
+#if CARBON
+                const string Pending = "update check after the server starts";
+#else
+                const string Pending = "update check after the extensions are loaded";
+#endif
+                _state = PortConfig.Current.DownloadUnityAssemblies ? Pending : DownloadOff;
                 return;
             }
 
@@ -187,7 +192,7 @@ namespace Oxide.Ext.FerritePort
 
         /// <summary>The user extensions that reference Unity assemblies, by file name.</summary>
         /// <returns>
-        /// The extensions in oxide/extensions, not left alone, that reference UnityEngine* or Unity.*;
+        /// The user's extensions, not left alone, that reference UnityEngine* or Unity.*;
         /// empty when the folder cannot be read.
         /// </returns>
         private static string[] ExtensionsUsingUnity()
@@ -195,7 +200,7 @@ namespace Oxide.Ext.FerritePort
             var found = new List<string>();
             try
             {
-                foreach (var file in Directory.GetFiles(ServerPaths.UserExtensions, "Oxide.*.dll"))
+                foreach (var file in Directory.GetFiles(ServerPaths.UserExtensions, ServerPaths.ExtensionPattern))
                 {
                     if (AssemblyFixes.IsLeftAlone(file))
                     {
@@ -279,7 +284,7 @@ namespace Oxide.Ext.FerritePort
             {
                 _state = "updated " + StatusBoard.Time(DateTime.Now);
                 PortLog.Info("Unity assemblies downloaded into data/FerritePort/unity in " + seconds
-                    + " s: extensions that use them are fixed again with them at their next load");
+                    + " s: extensions are fixed again with them at their next load");
             }
             else
             {

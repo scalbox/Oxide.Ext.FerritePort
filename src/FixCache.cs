@@ -70,7 +70,7 @@ namespace Oxide.Ext.FerritePort
         /// <param name="kind">The kind of file: plugins or extensions.</param>
         /// <param name="name">The file name, without folder.</param>
         /// <returns>The full path of the fixed copy; its report is the same path plus .txt.</returns>
-        private static string CopyPath(string kind, string name)
+        public static string CopyPath(string kind, string name)
         {
             return Path.Combine(ServerPaths.FixedDir(kind), name);
         }

@@ -1,77 +1,86 @@
-An Oxide extension that ports plugins (`.cs`) and extensions (`Oxide.Ext.*.dll`) written for
-Unity-based Rust to Ferrite, the .NET 11 engine of the Rust dedicated server, while the server
-loads them.
+> **Related projects, 100% compatible with Oxide and Carbon for Ferrite:**
+>
+> - **[Rust All-in-One Pterodactyl Egg](https://github.com/scalbox/rust-all-in-one-ferrite-pterodactyl-egg)**:
+>   a Pterodactyl egg for classic and Ferrite Rust servers, with Vanilla, Oxide and Carbon, that
+>   installs, updates and repairs the server and the framework by itself.
+> - **[rust-ferrite-port](https://github.com/scalbox/rust-ferrite-port)**: the scripts for Windows
+>   and Linux that port plugins and extensions to Ferrite on your PC, with the same engines as this
+>   extension.
 
-Oxide for Ferrite hands every plugin and extension to Ferrite's official fixer (ModFix), which
-only fixes the simple cases: to plugins it adds `using Ferrite;` and little more, and it refuses
-the extensions it cannot fix. The rest does not compile or does not load: `UnityEngine.*` names
-written in full, APIs with another signature on Ferrite, files ModFix gives up on,
-`// Reference: Unity.*` lines.
+Two DLLs, `Oxide.Ext.FerritePort.dll` for Oxide and `Carbon.Ext.FerritePort.dll` for Carbon, that
+port plugins (`.cs`) and extensions (`Oxide.Ext.*.dll`, and on Carbon also the other DLLs in
+`carbon/extensions`) written for Unity-based Rust to Ferrite, while the server loads them. 100%
+compatible with both frameworks, with the same fixes and the same engines as
+[rust-ferrite-port](https://github.com/scalbox/rust-ferrite-port).
 
-This is a support extension: it lets Ferrite and Oxide do their work and steps in only where they
-fall short, with the fixes of [rust-ferrite-port](https://github.com/scalbox/rust-ferrite-port)
-and the same engines.
+Oxide and Carbon hand every file to Ferrite's official fixer (ModFix), which only fixes the simple
+cases. FerritePort steps in only where ModFix falls short, in memory, and never touches the
+original files.
 
-## How it works
+## What it does
 
-- **Plugins**, every time Oxide compiles them. The `// Reference: Unity.*` lines are pointed to
-  the right Ferrite assembly. Then, after ModFix, the plugin is compiled against the server, and
-  the errors the fixer recognises are fixed on their line: `UnityEngine.*` names, APIs with
-  another signature, Harmony patches, reflection. The Unity types Ferrite lacks are rebuilt at
-  the end of the file. The lines keep their numbers.
-- **Extensions**, at every start, before ModFix. The DLL is rewritten in memory: Unity types point
-  to their Ferrite twins, calls with no equivalent become empty, every reference is checked.
-  ModFix so gets a DLL it can accept, and plugins compile against the extension as it was loaded.
+- **Plugins**, at every compilation: `// Reference: Unity.*` lines point to the right Ferrite
+  assembly, then the errors the fixer recognises are fixed on their line (`UnityEngine.*` names,
+  APIs with another signature, Harmony patches, reflection), and the Unity types Ferrite lacks
+  are rebuilt at the end of the file. On Carbon the plugin is also checked as Carbon compiles it,
+  and what only Carbon refuses is fixed too.
+- **Extensions**, at every start, before ModFix: Unity types point to their Ferrite twins, calls
+  with no equivalent become empty, every reference is checked. On Carbon FerritePort also
+  completes Carbon's conversion and registers the libraries Carbon would drop.
 
-## What is in the release
+## The two DLLs
 
-- `Oxide.Ext.FerritePort.dll`: the extension.
-- `Source code (zip)` and `Source code (tar.gz)`: added by GitHub. They do not include the
-  engines, which come from the rust-ferrite-port submodule: to build from source, clone the
-  repository with `git clone --recursive` (see the README).
+They come from the same sources. There are two because each framework reads every type of the
+DLL it loads: a DLL that cited both Oxide and Carbon would load on neither. They cannot be
+swapped: use the one of your framework. The source archives GitHub adds do not include the
+engines: to build, clone with `git clone --recursive`.
 
 ## Getting started
 
-1. Copy `Oxide.Ext.FerritePort.dll` into the `oxide/extensions` folder of the Ferrite server.
-2. Start the server, or restart it. The log shows `[FerritePort] Version ...` when the extension
-   loads. It works from that start: no second restart is needed.
+1. Copy `Oxide.Ext.FerritePort.dll` into `oxide/extensions`, or `Carbon.Ext.FerritePort.dll` into
+   `carbon/extensions`.
+2. Start or restart the server: it works from that start, with no second restart.
 
-At its first start the extension moves itself into Oxide's own folder (`oxide/.oxide` on many
-hosts), so that from the next start it loads before every other extension. To update it, put
-the new version in `oxide/extensions` the same way.
+At its first start the DLL moves itself where the framework loads it first: on Oxide into Oxide's
+own folder (`oxide/.oxide` on many hosts), on Carbon into `carbon/managed/packages`, before every
+extension and plugin. To update it, put the new version in the extensions folder again: on
+Carbon it runs from the next start.
 
-To remove it, with the server stopped, delete `Oxide.Ext.FerritePort.dll` from Oxide's folder and
-from `oxide/extensions`, and if you like `oxide/config/FerritePort.json`, `oxide/logs/FerritePort`
-and `oxide/data/FerritePort` (see the README).
+| | Oxide | Carbon |
+|---|---|---|
+| Options | `oxide/config/FerritePort.json` | `carbon/configs/FerritePort.json` |
+| Log of the day | `oxide/logs/FerritePort` | `carbon/logs/FerritePort` |
+| Status, fixed copies with their report, cache | `oxide/data/FerritePort` | `carbon/data/FerritePort` |
 
-The Unity assemblies that extensions using Unity types need are downloaded from Steam by the
-extension itself, into `oxide/data/FerritePort/unity`, and kept up to date. They can also be
-copied there by hand, with `DownloadUnityAssemblies` set to `false` in
-`oxide/config/FerritePort.json` (see the README). Plugins need nothing more.
-
-Like a plugin, the extension writes in Oxide's folders:
-
-- `oxide/config/FerritePort.json`: the download of the Unity assemblies, the days of logs to
-  keep, the plugins and extensions to leave alone;
-- `oxide/logs/FerritePort`: the log of each day;
-- `oxide/data/FerritePort`: `status.txt`, with what happened to every file (fixed, loaded,
-  errors afterwards), also shown by the `ferriteport.status` command; the fixed copies in
-  `fixed/`, each with a `.txt` report of what was changed; the extensions as loaded in
-  `loaded/`; the cache.
-
-The originals in `oxide/plugins` and `oxide/extensions` are never changed: the fixes are made in
-memory while Oxide loads the files, and the result is cached. A file is fixed again, from the
-original, only when it or something it depends on changes.
-
+The status (`status.txt`, or the `ferriteport.status` command) says what happened to every file.
+The Unity assemblies for extensions are downloaded from Steam by the extension itself; on Carbon it
+also downloads Oxide for Ferrite's assemblies from downloads.oxidemod.com, used as references only.
 What is deleted by hand while the server runs is put back by itself.
 
-**Requirements:** a Ferrite server with Oxide for Ferrite installed.
+**Requirements:** a Ferrite server with Oxide for Ferrite or Carbon for Ferrite, and the
+FerritePort DLL for that framework.
 
-**Status:** in development. On Oxide for Ferrite, the first version is being tested on servers.
-Carbon support comes next.
+**Status:** 100% compatible with Oxide for Ferrite and with Carbon for Ferrite, in the same way.
 
 ## Support and contributing
 
-- **Problems or questions:** open an [issue](https://github.com/scalbox/Oxide.Ext.FerritePort/issues).
-- **Private contact:** message **Scalbox** on Discord: <https://scalbox.com/discord>.
-- **Contributing:** volunteers for testing and development are welcome, get in touch.
+**A plugin or an extension does not work or does not compile:**
+
+1. Open an [issue](https://github.com/scalbox/Oxide.Ext.FerritePort/issues).
+2. Attach `status.txt`, the day's log, the file's report and, if needed, the console log or
+   `carbon/logs/Carbon.Harmony.log` (see the README).
+3. Instead of the plugin or extension, give its name, its version and its download link.
+
+**Never upload the plugin or extension in an issue, nor its fixed copies**, above all if it is a
+paid one: an issue is public. If the original is needed, we ask you for it privately, from the
+issue or on Discord, wherever you wrote to us.
+
+> **The file is used for the tests only, and then deleted.**
+
+---
+
+> **Questions?** Open an [issue](https://github.com/scalbox/Oxide.Ext.FerritePort/issues), or
+> message **Scalbox** privately on Discord: <https://scalbox.com/discord>.
+
+> **Volunteers wanted** for testing and development: if you run a Ferrite server with Oxide or
+> Carbon, or you code in C#, get in touch through an issue or on Discord.

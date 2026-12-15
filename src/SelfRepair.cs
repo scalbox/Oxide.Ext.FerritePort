@@ -7,7 +7,8 @@ namespace Oxide.Ext.FerritePort
     /// <summary>
     /// While the server runs, puts back what was deleted by hand: the data/FerritePort folder,
     /// config/FerritePort.json (with the options in use), status.txt, the day's log file, the
-    /// Unity assemblies and DepotDownloader (downloaded again in the background). The fixed
+    /// Unity assemblies and DepotDownloader, and on Carbon Oxide for Ferrite's assemblies
+    /// (downloaded again in the background). The fixed
     /// copies, their reports and the cache are made again at each file's next load: they can
     /// only be made from the file Oxide is loading.
     /// </summary>
@@ -75,6 +76,9 @@ namespace Oxide.Ext.FerritePort
                 }
 
                 UnityAssemblies.Repair();
+#if CARBON
+                OxidePackage.Repair();
+#endif
                 _failureLogged = false;
             }
             catch (Exception exception)

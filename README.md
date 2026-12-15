@@ -1,44 +1,105 @@
-# Oxide.Ext.FerritePort
+# Oxide.Ext.FerritePort and Carbon.Ext.FerritePort
 
 **English** | [Italiano](README.it.md)
 
-An Oxide extension that ports plugins (`.cs`) and extensions (`Oxide.Ext.*.dll`) written for
-Unity-based Rust to **Ferrite**, the .NET 11 engine of the Rust dedicated server, while the server
-loads them.
+> **Related projects, 100% compatible with Oxide and Carbon for Ferrite:**
+>
+> - **[Rust All-in-One Pterodactyl Egg](https://github.com/scalbox/rust-all-in-one-ferrite-pterodactyl-egg)**:
+>   a single Pterodactyl egg for classic and Ferrite Rust servers (the `new-engine` branch), with
+>   Vanilla, Oxide and Carbon, and a Docker image made for Ferrite. It installs, updates and
+>   repairs the server and the chosen framework by itself, and on Ferrite it keeps the most used
+>   extensions up to date without manual uploads.
+> - **[rust-ferrite-port](https://github.com/scalbox/rust-ferrite-port)**: the scripts, for Windows
+>   and Linux, that port to Ferrite, right on your PC, the Oxide and Carbon plugins (`.cs`) and
+>   extensions (`.dll`) written for Unity-based Rust. Every file is fixed, checked against the
+>   Ferrite, Oxide and Carbon assemblies, and written to a separate folder, ready to copy to the
+>   server. This extension uses the same engines: the scripts stay useful to check the files
+>   before uploading them, and for servers where you would rather not add an extension.
 
+Two DLLs, `Oxide.Ext.FerritePort.dll` for **Oxide** and `Carbon.Ext.FerritePort.dll` for
+**Carbon**, that port plugins (`.cs`) and extensions (`Oxide.Ext.*.dll`, and on Carbon also the
+other DLLs in `carbon/extensions`) written for Unity-based Rust to **Ferrite**, the .NET 11 engine
+of the Rust dedicated server, while the server loads them.
+
+- It works the same way on Oxide and on Carbon: one DLL each, with the same fixes and the same
+  engines (see [Why two DLLs](#why-two-dlls)).
 - It applies the fixes of [rust-ferrite-port](https://github.com/scalbox/rust-ferrite-port), with
   the same engines: what its converters do on your PC, this extension does on the server.
 - Nothing to convert by hand: copy the original plugins and extensions to the server as they are.
 - Every fixed file is logged and saved, with a report of what changed.
-- It follows each file after the fix: whether Ferrite's fixer accepted it, whether Oxide loaded
-  it, the errors it raised afterwards.
+- It follows each file after the fix: whether Ferrite's fixer accepted it, whether Oxide or Carbon
+  loaded it, the errors it raised afterwards.
 - Fixes are cached: a start with nothing new costs almost nothing, and a Ferrite update fixes
   everything again from the originals.
 - It downloads by itself the Unity assemblies the extension fixes need, and keeps them up to
   date.
-- It writes in Oxide's own folders, as plugins do, and puts back what is deleted while the server
-  runs.
+- It writes in the framework's own folders, as plugins do, and puts back what is deleted while
+  the server runs.
 - It installs itself so that it loads before every other extension, and it works from the first
   start: no restart needed.
 
-> **Status:** Ferrite and its modding frameworks are under active development, and so is this
-> project.
-> - **Oxide** for Ferrite: in development, the first version is being tested on servers.
-> - **Carbon** for Ferrite: next.
+> **Status:** 100% compatible with **Oxide** for Ferrite and with **Carbon** for Ferrite, in the
+> same way: see [Oxide and Carbon](#oxide-and-carbon). Ferrite and its modding frameworks change
+> often, and this project follows them at every update.
+
+> **Volunteers wanted!** If you run a Ferrite server with Oxide or Carbon and want to help test
+> plugins and extensions, or if you code in C# and want to help with the development, get in
+> touch: open an [issue](https://github.com/scalbox/Oxide.Ext.FerritePort/issues) or message me on
+> Discord, **Scalbox**: <https://scalbox.com/discord>. See [Contributing](#contributing).
+
+## Plugins or extensions that do not work
+
+If a plugin or an extension still does not compile or does not work, even with the latest version
+of FerritePort:
+
+1. open an [issue](https://github.com/scalbox/Oxide.Ext.FerritePort/issues) on this repository;
+2. attach these files, from the framework's folder (`oxide/` or `carbon/`):
+   - `data/FerritePort/status.txt`;
+   - the day's log, in `logs/FerritePort`;
+   - the report of the file, the `.txt` in `data/FerritePort/fixed`;
+   - if the problem shows up at server start, the console log of that start: FerritePort's day
+     log keeps, of the framework's lines, only the warnings, the errors and the load lines;
+   - on Carbon, if the log says `This Carbon has no ...` or FerritePort does not start, also
+     `carbon/logs/Carbon.Harmony.log`;
+3. instead of the plugin or extension, give its name, its version and the link to the page you
+   downloaded it from.
+
+**Never upload the plugin or extension in an issue, nor its fixed copies**, above all if it is a
+paid one: an issue is public, and the file belongs to its author.
+
+If the original is needed for the tests, we ask you for it privately:
+
+- if you opened an issue, we contact you there to have it sent privately;
+- if you wrote to us on Discord, with a private message on Discord.
+
+> **The file is used for the tests only, and then deleted.**
+
+For questions, or if you would rather not open an issue, message **Scalbox** on Discord:
+<https://scalbox.com/discord>.
+
+To find out by yourself what happens, see [Checking the result](#checking-the-result) and
+[Common errors on the server](#common-errors-on-the-server).
 
 ## Contents
 
+- [Plugins or extensions that do not work](#plugins-or-extensions-that-do-not-work)
 - [What it does](#what-it-does)
   - [Plugins](#plugins)
   - [Extensions](#extensions)
     - [The compiler and the loaded copies](#the-compiler-and-the-loaded-copies)
   - [Load order](#load-order)
+    - [The first start](#the-first-start)
     - [What the user does](#what-the-user-does)
-    - [The names, start by start](#the-names-start-by-start)
+    - [Temporary names on Oxide](#temporary-names-on-oxide)
     - [Start by start](#start-by-start)
     - [Why it works this way](#why-it-works-this-way)
+- [Oxide and Carbon](#oxide-and-carbon)
+  - [Why two DLLs](#why-two-dlls)
+  - [How they are built](#how-they-are-built)
+  - [Where they install themselves](#where-they-install-themselves)
 - [Requirements](#requirements)
 - [Installation](#installation)
+  - [What you see at the first start](#what-you-see-at-the-first-start)
 - [Removal](#removal)
   - [Removing the extension](#removing-the-extension)
   - [Removing its files too](#removing-its-files-too)
@@ -48,6 +109,7 @@ loads them.
   - [Automatic download](#automatic-download)
   - [Adding them by hand](#adding-them-by-hand)
   - [Without Unity assemblies](#without-unity-assemblies)
+- [Oxide for Ferrite's assemblies on Carbon](#oxide-for-ferrites-assemblies-on-carbon)
 - [What it writes](#what-it-writes)
   - [The folders](#the-folders)
   - [Every file](#every-file)
@@ -56,7 +118,9 @@ loads them.
 - [Checking the result](#checking-the-result)
   - [What it follows](#what-it-follows)
   - [The status](#the-status)
+  - [The reports](#the-reports)
   - [When nothing fixes a file](#when-nothing-fixes-a-file)
+- [Common errors on the server](#common-errors-on-the-server)
 - [The fix cache](#the-fix-cache)
   - [The originals are never touched](#the-originals-are-never-touched)
   - [When a file is fixed](#when-a-file-is-fixed)
@@ -67,37 +131,40 @@ loads them.
   - [Linux system packages](#linux-system-packages)
 - [Updating the engines](#updating-the-engines)
 - [Project layout](#project-layout)
-- [Carbon](#carbon)
 - [Limitations](#limitations)
 - [Releases](#releases)
 - [Support and contributing](#support-and-contributing)
+  - [A plugin or an extension does not work or does not compile](#a-plugin-or-an-extension-does-not-work-or-does-not-compile)
+  - [Questions and private contact](#questions-and-private-contact)
+  - [Contributing](#contributing)
 - [Third-party code](#third-party-code)
 - [License](#license)
 - [Credits](#credits)
 
 ## What it does
 
-Ferrite has no `UnityEngine`. It reproduces Unity's API with the same type names under the
+Ferrite has no `UnityEngine`. It reproduces Unity's API with the same type names in the
 `Ferrite.*` namespaces: `Ferrite.Vector3`, `Ferrite.GameObject`,
 `Ferrite.Networking.UnityWebRequest`, and so on.
 
-When Oxide loads a plugin on Ferrite:
+When Oxide or Carbon loads a plugin on Ferrite, it runs Ferrite's official fixer (ModFix):
 
-- it runs Ferrite's official fixer (ModFix) in a **reduced mode**;
-- in practice, that only adds `using Ferrite;` next to `using UnityEngine;`;
-- a plugin that needs more than that does not compile on the server.
+- Oxide in its **reduced mode**, which in practice only adds `using Ferrite;` next to
+  `using UnityEngine;`;
+- Carbon in its **full mode**, which fixes more, but not everything.
 
-The most common cases:
+A plugin that needs more than ModFix does is not compiled on the server. The most common cases:
 
-- **Unity names written in full.** The reduced mode leaves them as they are, and they do not
-  exist on Ferrite:
+- **Unity names written in full.** They do not exist on Ferrite. Oxide's reduced mode leaves them
+  as they are; on Carbon ModFix's full mode fixes more of them. Those left are fixed by this
+  extension, on both:
 
   | In the plugin | On Ferrite |
   |---|---|
   | `UnityEngine.Time.time` | `Ferrite.Time.time` |
   | `using Object = UnityEngine.Object;` | `using Object = Ferrite.Object;` |
 
-- **APIs with another signature on Ferrite.** ModFix does not fix them in any mode:
+- **APIs with another signature on Ferrite.** ModFix fixes them in no mode:
 
   | In the plugin | On Ferrite |
   |---|---|
@@ -105,102 +172,176 @@ The most common cases:
   | `FindObjectsOfType(typeof(MyComponent))` | `FindObjectsOfType<MyComponent>()` |
 
 - **ModFix gives up on the file.** On some sources it stops with an internal error, and the
-  server log says `ModFix couldn't check this file, which is compiled as it is`: apart from the
-  `using Ferrite;` Oxide adds, the plugin is compiled with no fix at all.
-- **Unity assemblies in `// Reference:`.** Oxide reads these lines before any fixer runs: with
-  `// Reference: Unity.Mathematics`, which does not exist on Ferrite, the plugin is dropped
-  without even being compiled.
+  server log says so (`ModFix couldn't check this file, which is compiled as it is` on Oxide,
+  `Ferrite's source fix failed; compiling the file as it is` on Carbon): the plugin is compiled
+  without ModFix's fixes.
+- **Unity assemblies in `// Reference:`.** Oxide and Carbon read these lines before any fixer.
+  With `// Reference: Unity.Mathematics`, which does not exist on Ferrite, Oxide drops the plugin
+  without even compiling it, and Carbon compiles it without that reference, so with errors.
 
-Extensions (`Oxide.Ext.*.dll`) have the same problem, already compiled:
+Extensions (`Oxide.Ext.*.dll`, and on Carbon every DLL in `carbon/extensions`) have the same
+problem, already compiled:
 
 - ModFix fixes the simple cases and refuses the rest, and an extension it refuses is not loaded;
-- even when one loads, Oxide compiles plugins against the original file on disk, so the plugins
-  that use it still see its Unity types and do not compile;
-- Oxide has no load order, so an extension loaded before this one does not get its fixes.
+- on Oxide, even when an extension loads, plugins are compiled against the original file on
+  disk, so they still see its Unity types and do not compile;
+- on Carbon, Oxide extensions go through Carbon's converter, which leaves some references to
+  Oxide that do not resolve on Ferrite;
+- neither Oxide nor Carbon has a load order between extensions, so an extension loaded before
+  this one does not get its fixes.
 
-This extension closes that gap as a **support extension**: it replaces neither Ferrite nor
-Oxide, it works alongside them. It lets them do their work and steps in only where they fall
-short, with the fixes of [rust-ferrite-port](https://github.com/scalbox/rust-ferrite-port), at
-the same moments and in the same order as its converters. A file that needs nothing goes through
-as it is.
+This extension closes that gap as a **support extension**: it replaces neither Ferrite nor the
+framework, Oxide or Carbon, but works alongside them. It lets them do their work and steps in
+only where they fall short, with the fixes of
+[rust-ferrite-port](https://github.com/scalbox/rust-ferrite-port), at the same moments and in the
+same order as its converters. A file that needs nothing goes through as it is.
 
 ### Plugins
 
-Every time Oxide compiles a plugin, the source goes through these steps:
+Every time Oxide or Carbon compiles a plugin, the source goes through these steps:
 
-1. **Oxide reads the file and its `// Reference:` lines.** A line that names a Unity assembly
-   Ferrite lacks (`Unity.Mathematics`, `Unity.Burst`) is replaced here with the Ferrite assembly
-   that holds the same types (`Ferrite.Mathematics`, `Ferrite.Jobs`). Without it, Oxide would drop
-   the plugin at this point. The file is not touched, and the log says it:
+1. **The framework reads the file and its `// Reference:` lines.** A line that names a Unity
+   assembly Ferrite lacks (`Unity.Mathematics`, `Unity.Burst`) is replaced here with the Ferrite
+   assembly that holds the same types (`Ferrite.Mathematics`, `Ferrite.Jobs`). Without it, Oxide
+   would drop the plugin at this point, and Carbon would compile it without that reference. The
+   file is not touched, and the log says it:
    ```
    [FerritePort] MyPlugin.cs: '// Reference: Unity.Mathematics' -> Ferrite.Mathematics (Unity.Mathematics.dll does not exist on Ferrite, Oxide would not compile the plugin)
    ```
-2. **Oxide runs ModFix** in its reduced mode, which adds `using Ferrite;` next to
-   `using UnityEngine;`.
-3. **The cache.** When nothing changed since the last time, the saved result goes straight to
-   step 6 (see [The fix cache](#the-fix-cache)).
-4. **The fixer compiles the plugin against the server.** It uses the same DLLs and the same
-   rules as Oxide: publicized assemblies, the same symbols (`OXIDE`, `RUST`, `FERRITE`). It works
-   from the compiler's errors: for each error it recognises, it looks at the real type of each
-   symbol and fixes the line. For example:
+   On Carbon the line ends with `Carbon would compile the plugin without it`. When no Ferrite
+   assembly holds those types, the log says so (`... names an assembly Ferrite lacks, and no
+   Ferrite assembly replaces it`, followed by `Oxide does not compile the plugin` or
+   `Carbon compiles the plugin without it`): it needs a fix in the engines or a version of the
+   plugin for Ferrite.
+
+   On Carbon, a plugin that uses `JetBrains.Annotations` without a `// Reference:` line gets that
+   assembly here, which Carbon gives only to the plugins that name it. Oxide gives it to all.
+2. **The framework runs ModFix**: Oxide in its reduced mode, Carbon in its full mode. Both add
+   `using Ferrite;` next to `using UnityEngine;`.
+3. **The cache.** If nothing changed since last time, the saved result goes straight to step 6
+   (see [The fix cache](#the-fix-cache)).
+4. **The fixer compiles the plugin against the server.** It uses the same assemblies and the same
+   rules as Oxide: publicized assemblies, the same symbols (`OXIDE`, `RUST`, `FERRITE`). On Carbon
+   it also compiles it as Carbon does: the `CARBON` symbol, its translator of Oxide's APIs, its
+   own publicized assemblies. It works on the compiler errors: for each error it recognises it
+   looks at the real type of every symbol and fixes the line. For example:
    - Unity names written in full: `UnityEngine.Time.time` becomes `Ferrite.Time.time`;
    - APIs with another signature on Ferrite: `GetTexture(url)`, `FindObjectsOfType(typeof(T))`,
      `GetComponent("Name")`, `UnityWebRequest.Post` with a dictionary;
    - Harmony patches that Harmony 3, the version Ferrite ships, refuses at load time even though
-     the compiler sees nothing wrong;
-   - reflection lookups that find nothing on Ferrite, because the member is no longer public;
-   - Unity types Ferrite does not have at all (multipart forms, `DownloadHandlerScript`,
-     `NavMeshObstacle`, the part of `System.Drawing` plugins use). They are rebuilt inside the
-     plugin, at the end of the file, in `FerriteShims<Plugin>`.
+     the compiler sees nothing wrong: the `__instance` type is fixed only if the plugin still
+     compiles, otherwise the report marks it to check;
+   - reflection lookups that find nothing on Ferrite, because the member is no longer public:
+     when the member's name is written in the code, the `BindingFlags` are explicit and exactly
+     one member matches; otherwise the report marks it to check;
+   - types and members Ferrite does not have (multipart forms, `DownloadHandlerScript`,
+     `NavMeshObstacle`, `Rigidbody.maxLinearVelocity`, the drives of `ConfigurableJoint`) and the
+     part of `System.Drawing` plugins use. They are rebuilt inside the plugin, at the end of the
+     file, in `FerriteShims<Plugin>`;
+   - a plugin that uses `JetBrains.Annotations` gets the line
+     `// Reference: JetBrains.Annotations`;
+   - on Carbon, also what only Carbon refuses: a method passed where Carbon wants a lambda,
+     `Interface.Oxide.PluginLoaded`, `library.GetFunction` (approximate) and the
+     `[OnlinePlayers]` attribute.
+
+   The plugins named in `// Requires:` lines are looked for in the plugins folder, those they
+   require too, and fixed along with the plugin, for the check only, as the converter does:
+   without them their types would show up as errors. The report says which ones it found. They
+   are neither written nor handed to the framework, which compiles each one in its turn.
 
    Then it compiles again, as long as it finds something it knows how to fix: a fix can bring out
    errors that were hidden before.
-5. **The line check.** The original lines must stay at their numbers, so that the errors Oxide
-   reports still point to the right line. Each fix stays on the line it fixes, and the rebuilt
-   types are the one block added, after the last line of the original. If a fix would move a
-   line, all are discarded and the plugin is compiled as ModFix left it.
-6. **Oxide compiles the result.** The fixed copy and its report go in `fixed/plugins/`.
+5. **The line check.** The original lines must stay at their numbers, so that the errors the
+   framework reports still point to the right line. Each fix stays on the line it fixes. After the
+   last line of the original only the rebuilt types are added, the
+   `// Reference: JetBrains.Annotations` line when needed and, on Carbon, the part for the
+   `[OnlinePlayers]` attribute. If a fix would move a line, all are discarded and the plugin is
+   compiled as ModFix left it.
+6. **The framework compiles the result.** The fixed copy and its report go in `fixed/plugins/`.
 
-The errors the fixer cannot solve stay in the report, and Oxide reports them when it compiles,
-as without this extension.
+The errors the fixer cannot solve stay in the report, and the framework reports them when it
+compiles, as without this extension. On Carbon the errors of the compilation as Carbon does it
+are the ones that count; those of the compilation as Oxide stay in the report, but do not count
+(see [The reports](#the-reports)). The `Carbon check: ...` warnings are notes of the check as
+Carbon: they say when an extension could not be prepared for that check, which then uses it as it
+is.
 
 ### Extensions
 
 At every server start, each extension goes through these steps:
 
-1. **Oxide reads the DLL** from disk, into memory.
-2. **The cache.** When nothing changed since the last time, the saved result goes straight to
-   step 4.
+1. **The framework reads the DLL** from disk, into memory. On Carbon every DLL in
+   `carbon/extensions` goes through here, not only `Oxide.Ext.*.dll`: Carbon loads them all as
+   extensions.
+2. **The cache.** If nothing changed since last time, the saved result skips step 3.
 3. **The converter rewrites the DLL** with Mono.Cecil, still in memory:
    - it moves to the top level the types an obfuscator nested inside `<Module>`: Mono accepts
      them, .NET 11 refuses the whole file;
-   - it points every reference to a Unity type to the equivalent Ferrite type. Unity types with
-     no twin become `System.Object`, and the calls that use them become empty calls: the rest of
-     the extension works, those functions do not;
+   - it points every reference to a Unity type to the equivalent Ferrite type. A Unity class
+     with no twin becomes `System.Object`, and the calls, fields and constructors that use it
+     become empty: they return an empty value (`null`, zero). The rest of the extension works,
+     those functions do not, and code that uses that empty value can fail. Unlike plugins,
+     extensions get no rebuilt types: the converters do the same;
    - it moves the .NET library types that live in another assembly on .NET 11;
-   - it adds `IgnoresAccessChecksTo` where the extension uses non-public game members: it was
-     compiled against a publicized Assembly-CSharp, and .NET 11 enforces the access rules;
-   - it checks that every reference left resolves on Ferrite, Oxide and .NET 11. If something
-     does not resolve, the DLL is not changed and goes to ModFix as it is.
+   - it adds `IgnoresAccessChecksTo` for every assembly whose non-public types or members the
+     extension uses: it was compiled against publicized assemblies, such as Assembly-CSharp, and
+     .NET 11 enforces the access rules;
+   - it checks that every reference left resolves on Ferrite, Oxide (on Carbon
+     [Oxide for Ferrite's assemblies](#oxide-for-ferrites-assemblies-on-carbon)), the other
+     extensions, .NET 11 and, on Carbon, Carbon's assemblies. If something does not resolve, or a
+     Unity type cannot be pointed elsewhere (a struct with no twin, a type used as a base class or
+     interface, several possible twins), the DLL is not changed and goes to ModFix as it is; the
+     report says why.
 
    To know what each Unity type was, it needs the Unity assemblies (see
    [Unity assemblies for extensions](#unity-assemblies-for-extensions)).
-4. **Oxide runs ModFix** on the result, which accepts it, fixes it further or refuses it. The
-   verdict goes in the [status](#the-status). ModFix alone refuses many extensions, and an
+4. **On Carbon, Carbon's conversion.** Carbon converts Oxide extensions with a converter of its
+   own. Before that conversion FerritePort registers with Carbon the libraries the extension
+   registers with `RegisterLibrary`, which Carbon would drop: the plugins that use them find them.
+   After it, it completes it where Carbon leaves references that do not resolve on Ferrite:
+   - the types written in attributes, which still point to `Oxide.References`;
+   - the nested types that keep Oxide's namespace;
+   - the fields used through the class that inherits them, such as `lang` of `RustPlugin`.
+
+   The log says what was completed for each extension. On Carbon `Oxide.Ext.CarbonAliases` is not
+   needed: Carbon has those types already, and with that extension they would be there twice
+   (error CS0433).
+
+   Only this extension makes these fixes, on the server, after Carbon's conversion.
+   rust-ferrite-port's scripts cannot make them: they work before Carbon converts the extension,
+   and the file they write must work on Oxide too. So, if you convert an extension by hand with
+   the script:
+
+   - on Oxide it works;
+   - on Carbon, if the extension has one of these cases, it gives the errors of the table
+     [Common errors on the server](#common-errors-on-the-server)
+     (``Could not load type 'Oxide.Core.Event`2'``, `Field not found: ... lang`,
+     `'NullValueHandling' property specified was not found`, libraries the plugins cannot find),
+     unless this extension is on the server too.
+
+   Plugins converted by hand are fine on both: the script also checks them as Carbon compiles
+   them.
+5. **The framework runs ModFix** on the result, which accepts it, fixes it further or refuses it.
+   The verdict goes in the [status](#the-status). ModFix alone refuses many extensions, and an
    extension it refuses is not loaded. Coming first, this extension hands it a DLL it can accept.
-5. **The temporary name, when needed.** Only at the first start, for the extensions to rescue
-   (see [Load order](#load-order)).
-6. **Oxide loads the extension.** The copy handed to ModFix and the report go in
-   `fixed/extensions/`, the loaded one in `loaded/`.
+6. **On Oxide, the temporary name, when needed.** Only at the first start, for the extensions to
+   rescue (see [Temporary names on Oxide](#temporary-names-on-oxide)).
+7. **The framework loads the extension.** The copy fixed by the engines and the report go in
+   `fixed/extensions/`: on Oxide it is the one ModFix gets, on Carbon the one Carbon's converter
+   gets, before the `RegisterLibrary` calls are redirected, which only happens in memory. On
+   Oxide the loaded one also goes in `loaded/`.
 
 #### The compiler and the loaded copies
+
+This step is needed on Oxide only. Carbon compiles plugins against the extensions as it loaded
+them, already fixed.
 
 To compile a plugin that uses an extension, the compiler must know the extension's types, and to
 know them it reads its file. Oxide points it to the one in `oxide/extensions`, the original,
 written for Unity.
 
-If the extension uses, for example, a type tied to `Image.Type` of `UnityEngine.UI`, the
-compiler looks for `UnityEngine.UI`. Ferrite does not have it, and the plugin does not compile:
+If the extension uses, for example, a type tied to `Image.Type` of `UnityEngine.UI`, the compiler
+looks for `UnityEngine.UI`. Ferrite has none, and the plugin does not compile:
 
 ```
 The type 'Image.Type' is defined in an assembly that is not referenced. You must add a reference to assembly 'UnityEngine.UI'
@@ -213,69 +354,95 @@ Server and compiler would look at two different versions of the same extension. 
    fixes and after ModFix) in `oxide/data/FerritePort/loaded/Oxide.Ext.MyExtension.dll`;
 2. when the compiler asks Oxide where to find `Oxide.Ext.MyExtension.dll`, the answer becomes
    that copy, instead of the file in `oxide/extensions`;
-3. the compiler reads Ferrite's types, and the plugin compiles.
+3. the compiler reads the Ferrite types, and the plugin compiles.
 
 What stays as it is:
 
 - the original file in `oxide/extensions` is not touched;
-- an extension that nothing had to change has no copy in `loaded/`: the compiler reads the
-  original;
+- an extension nobody had to change has no copy in `loaded/`: the compiler reads the original;
 - if `loaded/` is deleted while the server runs, the copy is written again at the next
-  compilation, because the extension also keeps it in memory.
+  compilation, because the extension also keeps it in memory;
+- if the copy cannot be written, the log says so and plugins compile against the original, with
+  the error above.
 
 The copy also serves the rescue of the first start: an extension loaded under the temporary name
 has no file with that name in `oxide/extensions`, and the compiler finds it only in `loaded/`.
 
 ### Load order
 
-Oxide has no load order for extensions. It loads its own, then those of the game, then the
-others: first those in its own folder, the one of `Oxide.Core.dll` (`oxide/.oxide` on many
-hosts), then those of `oxide/extensions`, in the order the file system lists them. That order is
-alphabetical on Windows, not on Linux.
+Neither Oxide nor Carbon has a load order between extensions: they load them in the order the
+file system lists them, which is alphabetical on Windows and not on Linux. Both, though, load a
+folder of their own first. To come before the other extensions, FerritePort installs itself
+there:
 
-To come first, the extension installs itself in Oxide's folder:
+| | Oxide | Carbon |
+|---|---|---|
+| Where you put it | `oxide/extensions` | `carbon/extensions` |
+| Where it installs itself at the first start | Oxide's own folder, the one of `Oxide.Core.dll` (`oxide/.oxide` on many hosts) | `carbon/managed/packages` |
+| From the next start | loaded before every other extension | loaded as a package, before every extension and plugin |
 
-1. You put `Oxide.Ext.FerritePort.dll` in `oxide/extensions`, as any other extension.
-2. At that start it copies itself into Oxide's folder and removes itself from `oxide/extensions`.
-   The log says:
-   ```
-   [FerritePort] Installed oxide/.oxide/Oxide.Ext.FerritePort.dll and removed it from oxide/extensions: from the next start it loads before every other extension
-   ```
-3. From the next start it loads before every other extension.
+The log says it. On Oxide:
 
-At that first start some extensions may load before it, without its fixes. Nothing needs a
-restart:
+```
+[FerritePort] Installed oxide/.oxide/Oxide.Ext.FerritePort.dll and removed it from oxide/extensions: from the next start it loads before every other extension
+```
 
-- Those that failed to load are loaded again at once, fixed. .NET does not let a name that failed
-  to load be used again until the server stops, so for that start only their assembly is called
-  `FerritePort.Oxide.Ext.MyExtension`. Oxide shows them under their usual name, plugins compile
-  against them, and the file on disk is not touched. From the next start they load under their
-  own name.
-- Those that loaded keep running as ModFix left them until the next start, when they are fixed
-  like the others. Plugins compile against them all the same.
+On Carbon:
 
-Oxide's updates extract their files over its folder and leave the others alone: the extension
-stays where it is.
+```
+[FerritePort] Installed carbon/managed/packages/Carbon.Ext.FerritePort.dll and removed it from carbon/extensions: from the next start it loads before every extension and plugin
+```
 
-Oxide warns at every start that an extension in its folder should be moved to
-`oxide/extensions`. For this one the advice does not apply, and the extension hides that line.
+If the move fails, for example because the folder is not writable, the log says so and the
+extension keeps loading from the extensions folder. The rescue of the first start then repeats
+at every start: make the folder writable, or copy the DLL there yourself.
+
+On Oxide, also:
+
+- Oxide's updates extract their files over its folder and leave the others alone: the extension
+  stays where it is;
+- Oxide warns at every start that an extension in its folder should be moved to
+  `oxide/extensions`; for this one the advice does not apply, and the extension hides that line;
+- if the DLL is loaded from a folder that is neither `oxide/extensions` nor Oxide's folder, it
+  does not move: the log says to put it in `oxide/extensions`.
+
+#### The first start
+
+At that first start some extensions can be loaded before FerritePort, without its fixes. No
+restart is needed:
+
+- Those that failed to load are loaded again at once, fixed. Plugins compile against them, and
+  the file on disk is not touched. On Oxide, for that start only, they have a temporary name (see
+  [Temporary names on Oxide](#temporary-names-on-oxide)); on Carbon they keep their name.
+- Those that loaded keep running as the framework left them until the next start, when they are
+  fixed like the others. Plugins compile against them all the same. They do not show in
+  `status.txt` for that start; on Carbon the log says so
+  (`Oxide.Ext.MyExtension.dll was loaded before FerritePort started: it runs without the fixes until the next start`).
+- These are not rescued at once, but fixed at the next start:
+  - an extension that loaded and then failed while its code started, because that code may have
+    acted on the server already;
+  - an extension that cannot even be read.
+
+  The log says so for each one.
+- On Carbon, once all plugins are loaded, those that did not compile before FerritePort started
+  are compiled again, fixed.
 
 #### What the user does
 
 | Situation | What the user does | Result |
 |---|---|---|
-| First installation | puts `Oxide.Ext.FerritePort.dll` in `oxide/extensions` and starts | everything works at once, no restart |
+| First install | puts the DLL in `oxide/extensions` or `carbon/extensions` and starts | everything works at once, no restart |
 | Later starts | nothing | FerritePort starts first |
-| Update of FerritePort | puts the new DLL in `oxide/extensions` | the same round as the first start: rescue, then the copy in Oxide's folder is replaced |
-| An update of Oxide deletes its folder | puts the DLL in `oxide/extensions` again | the same round, no restart |
+| FerritePort update | puts the new DLL in the same folder | on Oxide, the same round as the first start: rescue, then the copy in Oxide's folder is replaced. On Carbon the new version replaces the one in `carbon/managed/packages` and runs from the next start; until then the previous one runs |
+| A framework update removes the installed DLL | puts the DLL in the extensions folder again | the same round as the first start, no restart |
 
-On Windows it is the same. There the order is alphabetical, so at the first start
-`Oxide.Ext.FerritePort.dll` comes after the extensions that begin with an earlier letter: the
-rescue runs, then the installation in Oxide's folder.
+On Windows the order is alphabetical, so at the first start the DLL comes after the extensions
+whose name starts with an earlier letter: the rescue and then the install kick in.
 
-#### The names, start by start
+#### Temporary names on Oxide
 
-For an extension rescued at the first start:
+On Oxide an extension rescued at the first start loads, for that start only, under a temporary
+name. Carbon does not need it: it loads the failed extensions again under their own name.
 
 | | First start | From the second start |
 |---|---|---|
@@ -283,76 +450,191 @@ For an extension rescued at the first start:
 | Assembly name in memory | `FerritePort.Oxide.Ext.MyExtension` | `Oxide.Ext.MyExtension` |
 | Copy in `fixed/extensions/` | `Oxide.Ext.MyExtension.dll` | `Oxide.Ext.MyExtension.dll` |
 | Copy in `loaded/` | `FerritePort.Oxide.Ext.MyExtension.dll` | `Oxide.Ext.MyExtension.dll` (the old one is deleted) |
-| Name in Oxide's commands and logs | `MyExtension` | `MyExtension` |
+| Name in Oxide's commands and log | `MyExtension` | `MyExtension` |
 
 The name Oxide shows never changes, because the extension declares it itself and it does not
-depend on the assembly name. The .NET block on a name lives only in the memory of the process, so
-it is gone when the server stops. At the restart the extension loads already fixed under its own
-name, and the temporary name no longer appears anywhere.
+depend on the assembly name. .NET's block on a name lives only in the process memory, so it is
+gone at shutdown. At the restart the extension loads already fixed under its own name, and the
+temporary name shows up nowhere any more.
+
+At that first start the fixes of the plugins that use the extension can differ too: Oxide makes
+public the members of the assemblies whose name does not start with `Oxide`, so those of
+`FerritePort.Oxide.Ext.MyExtension` too, and a plugin may need a few more fixes. From the second
+start the fixes are the usual ones again.
 
 #### Start by start
 
 | Start | What happens |
 |---|---|
-| **First** (the DLL is in `oxide/extensions`) | Some extensions load before FerritePort, without its fixes. Those that fail are loaded again at once, fixed, under the temporary name `FerritePort.Oxide.Ext.MyExtension`. Those that load run with ModFix alone. FerritePort copies itself into Oxide's folder. All plugins are fixed. |
-| **Second** | FerritePort loads first. All extensions are fixed and load under their own name. In `loaded/` the temporary names are gone. The plugins are fixed once more, because the extensions they compile against changed. |
-| **From the third** | When nothing changed, extensions and plugins come from the cache. |
-| **Update of FerritePort** (new DLL in `oxide/extensions`) | Like a first start. Oxide uses the copy in `oxide/extensions`, which loads late, so the rescue under a temporary name and the extensions running with ModFix alone come back. Everything is fixed again, because the version changed. At the restart after it, everything is as at the second start. |
-| **New extension added** | It loads after FerritePort and is fixed at once. The plugins are fixed again, because they depend on the extensions. |
+| **First** (the DLL is in the extensions folder) | Some extensions load before FerritePort, without its fixes. Those that fail are loaded again at once, fixed (on Oxide under the temporary name `FerritePort.Oxide.Ext.MyExtension`). Those that load run as the framework left them. FerritePort installs itself. All plugins are fixed. |
+| **Second** | FerritePort loads first. All extensions are fixed and load under their own name. Plugins are fixed once more, because the extensions they compile against changed. On Oxide, the temporary names disappear from `loaded/`. |
+| **From the third** | If nothing changed, extensions and plugins come from the cache. |
+| **FerritePort update** (new DLL in the extensions folder) | On Oxide, like a first start: the copy in `oxide/extensions` loads late, so the rescue under a temporary name and the extensions running without the fixes come back. On Carbon the previous version runs until the restart. Then everything is fixed again, because the version changed, and from the restart after it everything is back as at the second start. |
+| **New extension added** | It loads after FerritePort and is fixed at once. The other extensions and the plugins are fixed again too, because they depend on the extensions present. |
 
 #### Why it works this way
 
-- **Why a temporary name.** An extension that uses Unity types, loaded without the fixes, fails:
-  those types do not exist on Ferrite. .NET remembers the failure for that name until the server
-  stops. Every new attempt with the same name fails at once, even with the fixed file. Under
-  another name .NET treats it as a new assembly, and the load succeeds.
-- **Why a prefix.** For a plugin that uses `Oxide.Ext.MyExtension`, Oxide's compiler looks for a
-  loaded extension with that name. A name like `Oxide.Ext.MyExtension.FerritePort` would look
-  like another extension, `MyExtension.FerritePort`, which is not loaded, and Oxide would drop the
-  plugin. `FerritePort.Oxide.Ext.MyExtension` does not start with `Oxide.Ext.`: Oxide keeps seeing
-  the extension under its usual name, and plugins compile against the copy in `loaded/`.
-- **Why only for one start.** At the restart FerritePort loads first: the extension arrives
-  already fixed at its first attempt, and there is no failure to work around.
-- **Why the installation too, and not just the rescue.** The rescue is a safety net: it loads a
-  second time an extension that already failed, under a name that is not its own. Better not to
-  use it at every start. Installed in Oxide's folder, FerritePort starts first, and from the
-  second start everything loads once, under the usual names.
-- **Why plugins lose nothing.** Plugins are compiled in memory at every start. At the first they
-  bind to the temporary name, from the second to the usual one. Their configuration and data are
-  tied to the plugin's name, not to the extension's, so they stay where they are.
-- **Why the extensions already loaded stay as they are until the restart.** Oxide loaded them
-  before FerritePort could step in. A loaded extension cannot be unloaded: Oxide allows it only
-  for those that declare it. Their result is computed again in `loaded/`, though, so plugins
-  compile against what actually runs.
-- **Why the old copies in `loaded/` are deleted.** The compiler uses only those of the current
-  start, so the others would only take room. And the plugin cache depends on that folder: keeping
-  it clean avoids needless fixes.
+- **Why the install.** The rescue of the first start is a safety net: it loads a second time an
+  extension that already failed. Better not to use it at every start. Installed in the folder
+  the framework loads first, FerritePort starts first, and from the second start everything loads
+  once.
+- **Why the extensions already loaded stay as they are until the restart.** The framework loaded
+  them before FerritePort could step in, and a loaded extension cannot be unloaded. On Oxide
+  their result is computed again in `loaded/`, though, so that plugins compile against what
+  actually runs.
+- **Why plugins lose nothing.** Plugins are compiled in memory at every start. Configuration and
+  data are tied to the plugin's name, not to the extension's, so they stay where they are.
+- **Why a temporary name, on Oxide.** An extension that uses Unity types, loaded without fixes,
+  fails: those types do not exist on Ferrite. .NET remembers the failure for that name until the
+  server stops, in the context where Oxide loads extensions. Every new attempt under the same name
+  fails at once, even with the fixed file. Under another name .NET treats it as a new assembly,
+  and the load succeeds.
+- **Why a prefix, on Oxide.** For a plugin that uses `Oxide.Ext.MyExtension`, Oxide's compiler
+  looks for an extension loaded under that name. A name like `Oxide.Ext.MyExtension.FerritePort`
+  would look like another extension, `MyExtension.FerritePort`, which is not loaded, and Oxide
+  would drop the plugin. `FerritePort.Oxide.Ext.MyExtension` does not start with `Oxide.Ext.`:
+  Oxide keeps seeing the extension under its usual name, and plugins compile against the copy in
+  `loaded/`.
+- **Why for one start only.** At the restart FerritePort loads first: the extension arrives
+  already fixed at the first attempt, and there is no failure to work around.
+- **Why the old copies in `loaded/` are deleted, on Oxide.** The compiler uses only those of the
+  current start, so the others would only take room. Besides, the plugin cache depends on that
+  folder: keeping it clean avoids needless fixes.
+
+## Oxide and Carbon
+
+FerritePort is 100% compatible with both frameworks and works the same way on both: the same
+fixes, the same engines, the same configuration, the same status, the same cache, with one DLL
+each (see [Why two DLLs](#why-two-dlls)). Only the names and the folders change:
+
+| | Oxide | Carbon |
+|---|---|---|
+| The DLL | `Oxide.Ext.FerritePort.dll` | `Carbon.Ext.FerritePort.dll` |
+| Where to put it | `oxide/extensions` | `carbon/extensions` |
+| Where it installs itself | Oxide's own folder (`oxide/.oxide` on many hosts) | `carbon/managed/packages` |
+| Original plugins and extensions | `oxide/plugins`, `oxide/extensions` | `carbon/plugins`, `carbon/extensions` |
+| Configuration | `oxide/config/FerritePort.json` | `carbon/configs/FerritePort.json` |
+| Log | `oxide/logs/FerritePort/` | `carbon/logs/FerritePort/` |
+| Status, fixed copies, cache | `oxide/data/FerritePort/` | `carbon/data/FerritePort/` |
+| Reloading a plugin | `oxide.reload MyPlugin` | `c.reload MyPlugin` |
+| `ferriteport.status` | server console, RCON, admins also in chat | server console, RCON, an owner's F1 console (auth level 2) |
+| Extra folders in `data/FerritePort` | `loaded/` (see [The compiler and the loaded copies](#the-compiler-and-the-loaded-copies)) | `oxide/` (see [Oxide for Ferrite's assemblies on Carbon](#oxide-for-ferrites-assemblies-on-carbon)) |
+
+In the rest of this README, the paths without the framework's folder in front, such as
+`data/FerritePort`, `logs/FerritePort` or `config/FerritePort.json`, are in `oxide/` on Oxide and
+in `carbon/` on Carbon, with the configuration in `carbon/configs`. The examples of log and
+status come from Oxide: on Carbon they are the same, with `carbon/`, `configs/` and `Carbon`
+instead of `oxide/`, `config/` and `Oxide`.
+
+### Why two DLLs
+
+A single DLL, for both frameworks, cannot work:
+
+- **Each framework reads every type of the DLL it loads.** A DLL that cited both Oxide and Carbon
+  would fail on an Oxide server, where Carbon's types are missing, and on a Carbon server for
+  Oxide's types. It would load on neither.
+- **The point where FerritePort hooks in is different.** On Oxide it is an Oxide extension, and it
+  works inside Oxide's loader: extensions before ModFix, plugins after ModFix, the compiler reading
+  the loaded copies. On Carbon it is a Carbon package and extension, and it works inside Carbon's
+  loader: extensions before and after its converter, plugins after ModFix and before the
+  compilation.
+- **On Carbon, a DLL that cites Oxide's assemblies is taken for an Oxide extension** and goes
+  through Carbon's converter. That is why `Carbon.Ext.FerritePort.dll` cites no Oxide assembly:
+  those the engines need it downloads apart and uses as references only (see
+  [Oxide for Ferrite's assemblies on Carbon](#oxide-for-ferrites-assemblies-on-carbon)).
+- **Oxide loads from `oxide/extensions` only the files named `Oxide.*.dll`.** The name
+  `Carbon.Ext.FerritePort.dll` stays out of Oxide, and tells at a glance which framework it is
+  for.
+
+So the two DLLs cannot be swapped: use the one of the framework installed. On an Oxide server,
+`Carbon.Ext.FerritePort.dll` is ignored; on a Carbon server, `Oxide.Ext.FerritePort.dll` does not
+work.
+
+### How they are built
+
+- **They come from the same sources, built twice:** once with the code that hooks into Oxide,
+  once with the code that hooks into Carbon (see [Building](#building)). Everything else is the
+  same in the two DLLs: rust-ferrite-port's engines, the fixes, the cache, the status, the
+  configuration, the downloads, the restoring of deleted files.
+- **Every release holds both**, with the same version and the same engines.
+- **The names never change between versions.** The installed copy and a new one put in the
+  extensions folder must be the same extension to the framework: that is how an update replaces
+  the installed version.
+
+### Where they install themselves
+
+Both go in their framework's extensions folder, and at the first start they move themselves where
+the framework loads them first:
+
+- `Oxide.Ext.FerritePort.dll` moves into Oxide's own folder, the one of `Oxide.Core.dll`
+  (`oxide/.oxide` on many hosts). Oxide loads the extensions in that folder before those in
+  `oxide/extensions`.
+- Unlike Oxide, `Carbon.Ext.FerritePort.dll` does not go in a `.oxide` folder: it moves into
+  `carbon/managed/packages`, the packages folder, which Carbon loads before every extension and
+  every plugin. There the DLL is no longer an extension but a Carbon package, and it starts before
+  everything it has to fix.
+
+How this happens, start by start, is in [Load order](#load-order).
 
 ## Requirements
 
 - A Rust dedicated server on Ferrite (the `new-engine` branch), Windows or Linux.
-- Oxide for Ferrite installed on it.
+- Oxide for Ferrite or Carbon for Ferrite installed on it, with the FerritePort DLL for that
+  framework.
 - For extensions that use Unity types: the Unity assemblies, which the extension downloads by
   itself, see [Unity assemblies for extensions](#unity-assemblies-for-extensions).
 
 Everything else the extension uses (Roslyn, Mono.Cecil, Harmony, ModFix) is already on a Ferrite
-server.
+server. On Carbon the extension also downloads by itself
+[Oxide for Ferrite's assemblies](#oxide-for-ferrites-assemblies-on-carbon), which the engines
+need.
 
 ## Installation
 
-1. Download `Oxide.Ext.FerritePort.dll` from the
-   [latest release](https://github.com/scalbox/Oxide.Ext.FerritePort/releases/latest).
-2. Copy it into the `oxide/extensions` folder of the server. At its first start it moves itself
-   into Oxide's own folder, see [Load order](#load-order).
-3. Copy the original plugins into `oxide/plugins` and the original extensions into
-   `oxide/extensions`, as they are.
+1. Download from the [latest release](https://github.com/scalbox/Oxide.Ext.FerritePort/releases/latest)
+   the DLL of your framework: `Oxide.Ext.FerritePort.dll` for Oxide, `Carbon.Ext.FerritePort.dll`
+   for Carbon.
+2. Copy it into the extensions folder of the server, `oxide/extensions` or `carbon/extensions`. At
+   its first start it moves itself: on Oxide into Oxide's own folder (`oxide/.oxide` on many
+   hosts), on Carbon into `carbon/managed/packages` (see
+   [Where they install themselves](#where-they-install-themselves)).
+3. Copy the original plugins into the plugins folder (`oxide/plugins` or `carbon/plugins`) and the
+   original extensions into the extensions folder, as they are.
 4. Start the server, or restart it.
 
-When the extension loads, the log shows:
+### What you see at the first start
 
-```
-[FerritePort] Version 1.0.0, engines of rust-ferrite-port v1.1.5
-```
+The first start takes a little longer: the extension downloads the Unity assemblies, if an
+extension uses them, and on Carbon
+[Oxide for Ferrite's assemblies](#oxide-for-ferrites-assemblies-on-carbon). The next starts do not
+need it.
+
+In the log, in order:
+
+1. the version:
+   ```
+   [FerritePort] Version 1.1.0, engines of rust-ferrite-port v1.2.3
+   ```
+2. the downloads, when needed: on Carbon `Downloading Oxide for Ferrite's assemblies into
+   data/FerritePort/oxide ...`, then `Downloading the Unity assemblies from Steam ...`;
+3. the rescued extensions, if any, each followed by its fixes (see
+   [The first start](#the-first-start)):
+   ```
+   [FerritePort] Oxide.Ext.MyExtension.dll was not loaded before FerritePort started: loading it again with the fixes, as FerritePort.Oxide.Ext.MyExtension until the next start
+   ```
+   on Carbon the line ends at `with the fixes`;
+4. the move:
+   ```
+   [FerritePort] Installed carbon/managed/packages/Carbon.Ext.FerritePort.dll and removed it from carbon/extensions: from the next start it loads before every extension and plugin
+   ```
+   on Oxide, `Installed oxide/.oxide/Oxide.Ext.FerritePort.dll ...`;
+5. the `[FerritePort]` lines with the fixes of the other extensions and of every plugin; on
+   Carbon, after the plugins, also
+   `MyPlugin.cs failed to compile before FerritePort started: compiling it again with the fixes`.
+
+**At the second start** FerritePort starts first, from the folder it installed itself in: no
+`Installed` line, no rescues. To check how each file did, see the [status](#the-status):
+`data/FerritePort/status.txt`, or the `ferriteport.status` command.
 
 ## Removal
 
@@ -363,54 +645,61 @@ seconds (see [When something is deleted](#when-something-is-deleted)).
 
 The DLL can be in two places, even both at once:
 
-| Where | When it is there |
-|---|---|
-| Oxide's folder, the one of `Oxide.Core.dll` (`oxide/.oxide` on many hosts) | after the first start: the extension moved itself there |
-| `oxide/extensions` | if the server has not started since it was put there, or if the installation in Oxide's folder failed |
+| When it is there | Oxide | Carbon |
+|---|---|---|
+| after the first start: the extension moved there | Oxide's own folder, the one of `Oxide.Core.dll` (`oxide/.oxide` on many hosts) | `carbon/managed/packages` |
+| if the server has not started since you put it there, or if the install failed | `oxide/extensions` | `carbon/extensions` |
 
-Delete `Oxide.Ext.FerritePort.dll` from both. The log says where it installed itself, in the
-`Installed ...` line of the first start. On Linux the folders that start with a dot, such as
-`.oxide`, are hidden: `ls -a` shows them.
+Delete it from both. The log says where it installed itself, in the `Installed ...` line of the
+first start, or `Updated ...` after an update. On Linux the folders that start with a dot, such
+as `.oxide`, are hidden: `ls -a` shows them. If a `.dll.new` file is left next to the installed
+DLL by an interrupted copy, delete that too.
 
 ### Removing its files too
 
 The extension writes in three places only, all under its own name:
 
-| Path | Content |
-|---|---|
-| `oxide/config/FerritePort.json` | the options |
-| `oxide/logs/FerritePort/` | the logs |
-| `oxide/data/FerritePort/` | the status, the fixed copies, the cache, the Unity assemblies, DepotDownloader |
+| Oxide | Carbon | Content |
+|---|---|---|
+| `oxide/config/FerritePort.json` | `carbon/configs/FerritePort.json` | the options |
+| `oxide/logs/FerritePort/` | `carbon/logs/FerritePort/` | the logs |
+| `oxide/data/FerritePort/` | `carbon/data/FerritePort/` | the status, the fixed copies, the cache, the Unity assemblies, DepotDownloader; on Carbon Oxide for Ferrite's assemblies; on Oxide the loaded copies; working files |
 
-It registers no permission or language file in Oxide, and touches nothing else. To keep the fixed
-copies as a reference, for example to port a plugin by hand, copy
-`oxide/data/FerritePort/fixed/` somewhere else first.
+It registers no permissions and no language files in the framework, and touches nothing else. To
+keep the fixed copies as a reference, for example to port a plugin by hand, first copy
+`data/FerritePort/fixed/` somewhere else.
 
 On Linux, from the server's folder:
 
 ```bash
-# The extension, in both places
+# Oxide: the extension, in both places, and its files
 rm -f oxide/.oxide/Oxide.Ext.FerritePort.dll oxide/extensions/Oxide.Ext.FerritePort.dll
-# Its files
 rm -rf oxide/config/FerritePort.json oxide/logs/FerritePort oxide/data/FerritePort
+
+# Carbon: the extension, in both places, and its files
+rm -f carbon/managed/packages/Carbon.Ext.FerritePort.dll carbon/extensions/Carbon.Ext.FerritePort.dll
+rm -rf carbon/configs/FerritePort.json carbon/logs/FerritePort carbon/data/FerritePort
 ```
 
 On Windows, in PowerShell:
 
 ```powershell
-# The extension, in both places
+# Oxide: the extension, in both places, and its files
 Remove-Item D:\Servers\Ferrite\oxide\.oxide\Oxide.Ext.FerritePort.dll, D:\Servers\Ferrite\oxide\extensions\Oxide.Ext.FerritePort.dll -ErrorAction SilentlyContinue
-# Its files
 Remove-Item D:\Servers\Ferrite\oxide\config\FerritePort.json, D:\Servers\Ferrite\oxide\logs\FerritePort, D:\Servers\Ferrite\oxide\data\FerritePort -Recurse -ErrorAction SilentlyContinue
+
+# Carbon: the extension, in both places, and its files
+Remove-Item D:\Servers\Ferrite\carbon\managed\packages\Carbon.Ext.FerritePort.dll, D:\Servers\Ferrite\carbon\extensions\Carbon.Ext.FerritePort.dll -ErrorAction SilentlyContinue
+Remove-Item D:\Servers\Ferrite\carbon\configs\FerritePort.json, D:\Servers\Ferrite\carbon\logs\FerritePort, D:\Servers\Ferrite\carbon\data\FerritePort -Recurse -ErrorAction SilentlyContinue
 ```
 
 If Oxide's folder on your server is not `oxide/.oxide`, use yours.
 
 ### After the removal
 
-The originals in `oxide/plugins` and `oxide/extensions` were never changed, so there is nothing
-to restore. At the next start Oxide loads them as if the extension had never been there. The
-plugins and extensions that needed its fixes fail again as before: they do not compile, or
+The originals in the plugins and extensions folders were never changed, so there is nothing to
+restore. At the next start the framework loads them as if the extension had never been there.
+The plugins and extensions that needed its fixes fail again as before: they do not compile, or
 ModFix refuses them.
 
 The plugins' configuration and data do not depend on this extension and stay where they are.
@@ -422,54 +711,58 @@ the [configuration](#configuration).
 
 ### What they are for
 
-To retarget an extension, the engine must know what each Unity type it uses was: a class, a
-struct, an enum, with which members. Ferrite does not have the Unity assemblies, so the extension
-gets them, as the converters of rust-ferrite-port do.
+To redirect an extension, the engine must know what each Unity type it uses was: a class, a
+struct, an enum, with which members. Ferrite has no Unity assemblies, so the extension gets them,
+as rust-ferrite-port's converters do.
 
-Only extensions that use Unity types need them, those that reference `UnityEngine.*` or
-`Unity.*`. Plugins never need them, nor do extensions that use no Unity type: they are fixed all
-the same.
+Only extensions that use Unity types need them, those with references to `UnityEngine.*` or
+`Unity.*`. Plugins never need them, and neither do extensions that use no Unity types: they are
+fixed all the same.
 
 ### Automatic download
 
 It is on by default (`"DownloadUnityAssemblies": true`). The extension downloads:
 
-- the DLLs of `RustDedicated_Data/Managed` of the Unity build of Rust (the `public` branch of the
-  dedicated server on Steam), through [DepotDownloader](https://github.com/SteamRE/DepotDownloader),
-  with an anonymous login: only those DLLs, not the whole server;
-- Oxide for Unity on top of them, from downloads.oxidemod.com: many extensions cite its types.
+- the `RustDedicated_Data/Managed` assemblies of the Unity version of Rust (the `public` branch of
+  the dedicated server on Steam), through [DepotDownloader](https://github.com/SteamRE/DepotDownloader),
+  with anonymous access: only those assemblies, not the whole server;
+- Oxide for Unity on top of them, from downloads.oxidemod.com: many extensions use its types.
 
-They go in `oxide/data/FerritePort/unity`. DepotDownloader itself is downloaded once, from its
-GitHub release, into `oxide/data/FerritePort/tools`, and checked against the hash GitHub
-publishes.
+They go in `data/FerritePort/unity`. DepotDownloader itself is downloaded once, from its GitHub
+release, into `data/FerritePort/tools`, and checked against the hash GitHub publishes; when GitHub
+publishes none, the log says so and DepotDownloader is used unverified.
 
 | Situation | What happens |
 |---|---|
-| Missing, and an extension uses Unity types | downloaded at once: the start waits, only this once, and the log says why |
+| Missing, and an extension uses Unity types | downloaded at once: the start waits, only this once, and the log says why; DepotDownloader gets 15 minutes at most, past which the download counts as failed |
 | Missing, and no extension uses them | downloaded in the background, ready for later |
-| Present | once all the extensions are loaded, a check in the background fetches only the files that changed on Steam |
+| Present | after the start, a check in the background fetches only the files that changed on Steam: on Oxide once all the extensions are loaded, on Carbon once the server has started |
 | Deleted while the server runs | downloaded again in the background |
 | Download failed (no network, Steam down) | a warning; the extensions that need them go to ModFix as they are; tried again at the next start |
 
-When they change, the [fix cache](#the-fix-cache) notices, and the extensions that use them are
-fixed again at their next load. The Unity assemblies are not part of the release: they belong to
-Unity and Facepunch, and every server downloads them from Steam itself.
+In the background DepotDownloader gets 60 minutes at most.
+
+When they change, the [fix cache](#the-fix-cache) notices and every extension is fixed again at
+its next load. For those that use no Unity types the result does not change. The Unity
+assemblies are not part of the release: they belong to Unity and Facepunch, and every server
+downloads them from Steam itself.
 
 ### Adding them by hand
 
-When the server cannot download from Steam (a blocked network, a host that does not let it start
-programs), or to provide them yourself:
+When the server cannot download from Steam (blocked network, a host that does not let programs
+run), or to provide them yourself:
 
-1. In `oxide/config/FerritePort.json`, set `"DownloadUnityAssemblies": false`. With the download
-   on, the first check would fetch Steam's anyway, and those come first.
-2. Copy all the DLLs of `RustDedicated_Data/Managed` of a Unity-based Rust server, with Oxide for
-   Unity installed, into `oxide/data/FerritePort/unity`: straight into the folder, with no
-   subfolders.
-3. Restart the server: the extensions that use Unity types are fixed with these DLLs.
+1. In the [configuration](#configuration), set `"DownloadUnityAssemblies": false`. With the
+   download on, the first check would download Steam's anyway, and those take precedence.
+2. Copy all the `RustDedicated_Data/Managed` assemblies of a Unity-based Rust server, with Oxide
+   for Unity installed, into `data/FerritePort/unity`: straight into the folder, no subfolders.
+   If `data/FerritePort/unity` holds `RustDedicated_Data` from an earlier download, delete it
+   first: while it is there, it is used instead.
+3. Restart the server: the extensions that use Unity types are fixed with these assemblies.
 
-The extension counts them as present when it finds `UnityEngine.CoreModule.dll`. The converters
-of rust-ferrite-port download the same DLLs into `porting/sdk/unity-linux`: they can be copied
-from there too.
+The extension sees them as present when it finds `UnityEngine.CoreModule.dll`. rust-ferrite-port's
+converters download the same assemblies into
+`porting/sdk/oxide-unity-linux/RustDedicated_Data/Managed`: they can be copied from there too.
 
 ### Without Unity assemblies
 
@@ -482,16 +775,56 @@ When they are missing and the download is off, the log says which extensions can
 Those extensions go to ModFix as they are, as without this extension. Plugins and the other
 extensions are fixed all the same.
 
+## Oxide for Ferrite's assemblies on Carbon
+
+The engines read Oxide's assemblies, as the converters do: the extensions to fix are built
+against them, and plugins are checked with Oxide's publicizer. On Oxide they are on the server
+already. On Carbon the extension downloads them from downloads.oxidemod.com into
+`carbon/data/FerritePort/oxide`. It does so at a start when they are missing, usually the first
+one only: the start waits for the download. After the server has started it downloads them again
+in the background and replaces only the files that changed.
+
+With them comes `oxide/bin`: the DLLs Oxide's package puts over Steam's, such as Assembly-CSharp
+with Oxide's hooks. Plugins are checked against these, as on an Oxide server.
+
+They serve as references only: Oxide is neither installed nor loaded, except its publicizer,
+which runs isolated from the rest of the server. The status has an
+`Oxide for Ferrite's assemblies:` line. If the download fails and they are not there yet, plugins
+go on to Carbon as they are, and extensions that use Oxide types cannot be fixed and go on as
+they are. The download is tried again once the server has started, and at the next start.
+
+**What the publicizer is for.** Plugins often use members of the game that are not public:
+`private` or `internal` fields and methods of Assembly-CSharp. Oxide compiles them against copies
+of the game assemblies that are "publicized": its publicizer, `Oxide.Publicize`, rewrites those
+copies making every type and member public, so the compiler accepts the plugin. The plugin fixer
+compiles each plugin as Oxide does, so it needs the same copies, made by the same publicizer:
+otherwise it would report as errors accesses to non-public members that are fine on the server.
+On Oxide the publicizer is on the server already; on Carbon, which uses a publicizer of its own
+for the compilation as Carbon, Oxide's comes with Oxide for Ferrite's assemblies. Extensions do
+not need it: for them the converter adds `IgnoresAccessChecksTo`.
+
+**Where the publicizer is.** Oxide's publicizer (`Oxide.Publicize.dll`, with the
+`Oxide.References.dll` it needs) stays in `carbon/data/FerritePort/oxide`: it is not copied to any
+other folder of the server. FerritePort reads it from there and loads it in memory in a context of
+its own, which only the engines see; Carbon and the plugins do not see it. This matters, because
+Carbon removes `Oxide.References` on purpose: if it were loaded where the whole server sees it,
+the extensions with JSON attributes would no longer read their configuration
+(`'NullValueHandling' property specified was not found`).
+
+If the log says `Could not load Oxide's publicizer from data/FerritePort/oxide`, plugins are not
+fixed: with the server stopped, delete `carbon/data/FerritePort/oxide`, which is downloaded again
+at the next start.
+
 ## What it writes
 
 ### The folders
 
-After the first start, on the server:
+After the first start, on an Oxide server:
 
 ```
 oxide/
-|-- .oxide/                                   Oxide's folder, the one of Oxide.Core.dll
-|   `-- Oxide.Ext.FerritePort.dll             this extension, moved here at its first start
+|-- .oxide/                                   Oxide's own folder, the one of Oxide.Core.dll
+|   `-- Oxide.Ext.FerritePort.dll             this extension, moved here at the first start
 |-- extensions/                               the original extensions, never changed
 |   |-- Oxide.Ext.MyExtension.dll
 |   `-- Oxide.Ext.OtherExtension.dll
@@ -510,7 +843,7 @@ oxide/
         |   |   |-- MyPlugin.cs
         |   |   `-- MyPlugin.cs.txt
         |   `-- extensions/
-        |       |-- Oxide.Ext.MyExtension.dll       as it was handed to ModFix
+        |       |-- Oxide.Ext.MyExtension.dll       after the engines' fixes
         |       `-- Oxide.Ext.MyExtension.dll.txt
         |-- loaded/                           the extensions as loaded, read by the compiler
         |   `-- Oxide.Ext.MyExtension.dll
@@ -518,7 +851,8 @@ oxide/
         |   |-- RustDedicated_Data/Managed/   those downloaded from Steam
         |   `-- .DepotDownloader/             Steam's manifests, for the updates
         |-- tools/
-        |   `-- depotdownloader/              DepotDownloader
+        |   |-- depotdownloader/              DepotDownloader
+        |   `-- unity.filelist.txt            the files to ask Steam for
         |-- cache/                            internal: what each fix depended on
         |   |-- plugins/MyPlugin.cs.json
         |   `-- extensions/Oxide.Ext.MyExtension.dll.json
@@ -528,79 +862,102 @@ oxide/
 Oxide's folder is `oxide/.oxide` on many hosts; on others it has another name, and it is always
 the one of `Oxide.Core.dll`.
 
-The two copies of an extension, in `fixed/` and in `loaded/`, are not the same thing:
+On a Carbon server it is the same, under `carbon/`, with these differences:
 
-- `fixed/extensions/Oxide.Ext.MyExtension.dll` is the extension after the fixes of this
-  extension, before ModFix: it is what is handed to ModFix;
-- `loaded/Oxide.Ext.MyExtension.dll` is the extension after everything: the fixes, ModFix and,
-  if any, the temporary name. It is exactly the one running on the server, and the one plugins
-  compile against.
+```
+carbon/
+|-- managed/packages/
+|   `-- Carbon.Ext.FerritePort.dll            this extension, moved here at the first start
+|-- configs/
+|   `-- FerritePort.json                      the options
+`-- data/
+    `-- FerritePort/                          as on Oxide, without loaded/, and also:
+        `-- oxide/                            Oxide for Ferrite's assemblies, as references only
+            `-- bin/                          the DLLs Oxide puts over Steam's
+```
 
-An extension that nothing had to change has no copy in `loaded/`: the compiler uses the original.
+On Oxide the two copies of an extension, in `fixed/` and in `loaded/`, are not the same thing:
+
+- `fixed/extensions/Oxide.Ext.MyExtension.dll` is the extension after this extension's fixes,
+  before ModFix: it is the one handed to ModFix;
+- `loaded/Oxide.Ext.MyExtension.dll` is the extension after everything: the fixes, ModFix and the
+  temporary name if any. It is exactly what runs on the server, and what plugins compile against.
+
+An extension nobody had to change has no copy in `loaded/`: the compiler uses the original.
 
 At the first start, `loaded/` is a little different:
 
-- the extensions rescued at once (see [Load order](#load-order)) have the temporary name:
-  `FerritePort.Oxide.Ext.MyExtension.dll`;
-- the extensions loaded before this one are there with the result of ModFix alone.
+- the extensions rescued at once (see [The first start](#the-first-start)) have the temporary
+  name: `FerritePort.Oxide.Ext.MyExtension.dll`;
+- the extensions loaded before this one are there with ModFix's result only.
 
-At every start, once all the extensions are loaded, the copies that start did not make are
-deleted. From the second start the temporary name is gone and `Oxide.Ext.MyExtension.dll` stays,
-with the full fixes. The copy of an extension that was removed goes too.
+At every start, once all extensions are loaded, the copies that start did not make are deleted.
+From the second start the temporary name is gone and `Oxide.Ext.MyExtension.dll` stays, with the
+full fixes. The copy of an extension that was removed goes too.
 
 ### Every file
 
-Like a plugin, the extension writes in Oxide's three folders, each time under its own name:
+Like a plugin, the extension writes in the framework's three folders, each time under its own
+name:
 
 | Path | Content |
 |---|---|
-| `oxide/config/FerritePort.json` | The options, see [Configuration](#configuration) |
-| `oxide/logs/FerritePort/ferriteport_YYYY-MM-DD.txt` | The log of the day: FerritePort's messages, plus the warnings, errors and load lines of Oxide and ModFix |
-| `oxide/data/FerritePort/status.txt` | What happened to every file, see [The status](#the-status) |
-| `oxide/data/FerritePort/fixed/plugins/MyPlugin.cs` | The plugin as it was compiled, after all the fixes |
-| `oxide/data/FerritePort/fixed/plugins/MyPlugin.cs.txt` | Each fix with its line, before and after; the errors left |
-| `oxide/data/FerritePort/fixed/extensions/Oxide.Ext.MyExtension.dll` | The extension as it was handed to ModFix |
-| `oxide/data/FerritePort/fixed/extensions/Oxide.Ext.MyExtension.dll.txt` | The types retargeted, neutralized, stubbed; what could not be resolved |
-| `oxide/data/FerritePort/loaded/Oxide.Ext.MyExtension.dll` | The extension as Oxide loaded it, after ModFix: plugins compile against it |
-| `oxide/data/FerritePort/unity/` | The Unity assemblies, see [Unity assemblies for extensions](#unity-assemblies-for-extensions) |
-| `oxide/data/FerritePort/tools/` | DepotDownloader, downloaded when the Unity assemblies are |
-| `oxide/data/FerritePort/cache/` | Internal: what each fix depended on, see [The fix cache](#the-fix-cache) |
-| `oxide/data/FerritePort/temp/` | Internal: working files, emptied at every start |
+| `config/FerritePort.json` (on Carbon `configs/`) | The options, see [Configuration](#configuration) |
+| `logs/FerritePort/ferriteport_YYYY-MM-DD.txt` | The log of the day: FerritePort's messages, plus the framework's and ModFix's warnings, errors and load lines |
+| `data/FerritePort/status.txt` | What happened to every file, see [The status](#the-status) |
+| `data/FerritePort/fixed/plugins/MyPlugin.cs` | The plugin as it was compiled, after all the fixes |
+| `data/FerritePort/fixed/plugins/MyPlugin.cs.txt` | The report, see [The reports](#the-reports) |
+| `data/FerritePort/fixed/extensions/Oxide.Ext.MyExtension.dll` | The extension after the engines' fixes: on Oxide the one ModFix gets, on Carbon the one its converter gets, before the `RegisterLibrary` calls are redirected in memory |
+| `data/FerritePort/fixed/extensions/Oxide.Ext.MyExtension.dll.txt` | The report, see [The reports](#the-reports) |
+| `data/FerritePort/loaded/Oxide.Ext.MyExtension.dll` | Oxide only: the extension as Oxide loaded it, after ModFix; plugins compile against it |
+| `data/FerritePort/oxide/` | Carbon only: Oxide for Ferrite's assemblies, see [Oxide for Ferrite's assemblies on Carbon](#oxide-for-ferrites-assemblies-on-carbon) |
+| `data/FerritePort/unity/` | The Unity assemblies, see [Unity assemblies for extensions](#unity-assemblies-for-extensions) |
+| `data/FerritePort/tools/` | DepotDownloader, downloaded with the Unity assemblies |
+| `data/FerritePort/cache/` | Internal: what each fix depended on, see [The fix cache](#the-fix-cache) |
+| `data/FerritePort/temp/` | Internal: working files, emptied at every start |
 
-Admins find the options next to those of the plugins, and the log next to Oxide's. A wipe that
-empties `oxide/data` only removes what the extension makes again by itself, while the
+In `fixed/` the copy is there only when the file was changed. When it was not (no fix, fixes
+discarded, an extension that cannot be fixed) there is only the report, when it has something to
+say; a copy and a report left from before are deleted.
+
+Admins find the options next to those of the plugins, and the log next to the framework's. A wipe
+that empties `data` only removes what the extension makes again by itself, while the
 configuration, with its ignore lists, stays.
 
-The originals in `oxide/plugins` and `oxide/extensions` are never changed. The files in `fixed/`
-and `loaded/` are not backups of them: they are the fixed versions the server actually uses. The
-only file the extension moves is its own, into Oxide's folder, see [Load order](#load-order).
+The originals in the plugins and extensions folders are never changed. The files in `fixed/` and
+`loaded/` are not backups of them: they are the fixed versions the server actually uses. The only
+file the extension moves is its own, see [Load order](#load-order).
 
 In the log, a file fixed with nothing left to check is an info line; a file with approximate
-fixes or errors left is a warning that points to its report. The logs of the last 7 days are
-kept; the number is in the [configuration](#configuration).
+fixes, errors left, neutralized types, calls stubbed, things to check by hand or fixes discarded
+(because they would move lines), or an extension that could not be fixed, is a warning. The logs
+of the last 7 days are kept; the number is in the [configuration](#configuration).
 
 ### When something is deleted
 
-Every 30 seconds the extension checks its files, and puts back what was deleted by hand while
-the server runs. Each repair is a line in the log.
+Every 30 seconds the extension checks its files, and puts back what was deleted by hand while the
+server runs. Every repair of the config, `data/FerritePort`, `status.txt`, the log and the
+downloads is a line in the log.
 
 | Deleted | What happens |
 |---|---|
-| `config/FerritePort.json` | written again with the options in use; to go back to the defaults, delete it while the server is stopped |
-| `data/FerritePort`, `status.txt` | made again, and the status written at once |
-| the day's log file | created again at the next line, with a line saying it was deleted: no line is lost |
+| `config/FerritePort.json` (on Carbon `configs/`) | written again with the options in use; to go back to the defaults, delete it with the server stopped |
+| `data/FerritePort`, `status.txt` | made again, and the status written at once; the Unity assemblies, DepotDownloader and, on Carbon, `oxide/` are downloaded again in the background, as in the rows below |
+| the day's log file | made again at the next line, or within 30 seconds when no line comes, with a line saying it had been deleted: no line is lost |
 | `unity/` | downloaded again in the background, when `DownloadUnityAssemblies` is on |
 | `tools/` | DepotDownloader downloaded again in the background, when `DownloadUnityAssemblies` is on |
-| `fixed/`, `cache/` | made again at each file's next load; the files already loaded keep running |
-| `loaded/` | written again when the compiler needs it |
+| `oxide/` (Carbon) | downloaded again in the background, see [Oxide for Ferrite's assemblies on Carbon](#oxide-for-ferrites-assemblies-on-carbon) |
+| `fixed/`, `cache/` | made again at each file's next load; the files already loaded keep running. On Carbon the extensions' copies are written again from memory as soon as a plugin needs them |
+| `loaded/` (Oxide) | written again when the compiler needs it |
 | `temp/` | made again when needed |
-| `Oxide.Ext.FerritePort.dll` in Oxide's folder | put it in `oxide/extensions` again: it moves itself back at that start |
+| the installed DLL (in Oxide's folder or in `carbon/managed/packages`) | put it in the extensions folder again: it moves itself back at the next start |
 
-A download that fails is not tried again every 30 seconds: it waits for the next start.
+A failed download is not tried again every 30 seconds: it waits for the next start.
 
 ## Configuration
 
-`oxide/config/FerritePort.json` is written with the defaults at the first start:
+The file is `oxide/config/FerritePort.json` on Oxide and `carbon/configs/FerritePort.json` on
+Carbon, with the same options. It is written with the defaults at the first start:
 
 ```json
 {
@@ -613,20 +970,23 @@ A download that fails is not tried again every 30 seconds: it waits for the next
 
 | Option | Default | Meaning |
 |---|---|---|
-| `DownloadUnityAssemblies` | `true` | `true`: download the Unity assemblies from Steam and keep them up to date. `false`: download nothing; you provide them, see [Adding them by hand](#adding-them-by-hand), or the extensions that need them go to ModFix as they are |
-| `LogDays` | `7` | Days of logs kept in `oxide/logs/FerritePort`; older ones are deleted at every start. `0` keeps them all |
-| `IgnoredPlugins` | `[]` | Plugins the extension leaves alone, by name: `"MyPlugin"` or `"MyPlugin.cs"` |
-| `IgnoredExtensions` | `[]` | Extensions the extension leaves alone, by name: `"Oxide.Ext.MyExtension"` or `"Oxide.Ext.MyExtension.dll"` |
+| `DownloadUnityAssemblies` | `true` | `true`: downloads the Unity assemblies from Steam and keeps them up to date. `false`: downloads nothing; you provide them, see [Adding them by hand](#adding-them-by-hand), or the extensions that need them go to ModFix as they are |
+| `LogDays` | `7` | Days of logs kept in `logs/FerritePort`; older ones are deleted at every start. `0` keeps them all |
+| `IgnoredPlugins` | `[]` | The plugins the extension leaves alone, by name: `"MyPlugin"` or `"MyPlugin.cs"` |
+| `IgnoredExtensions` | `[]` | The extensions the extension leaves alone, by name: `"Oxide.Ext.MyExtension"` or `"Oxide.Ext.MyExtension.dll"`; on Carbon any DLL in `carbon/extensions`, by its name |
 
 A plugin or extension in the ignore lists is not looked at at all: no fix, no cache, no status.
-Oxide and ModFix load it as they would without this extension. Use them for files already
+The framework and ModFix load it as they would without this extension. Use them for files already
 ported to Ferrite by their authors, or to compare a file with and without the fixes.
+
+When the ignore lists are not empty, every start lists them in the log:
+`Left alone, as config/FerritePort.json says: ...`.
 
 An example:
 
 ```json
 {
-  // Unity assemblies copied by hand into oxide/data/FerritePort/unity
+  // Unity assemblies copied by hand into data/FerritePort/unity
   "DownloadUnityAssemblies": false,
   "LogDays": 14,
   "IgnoredPlugins": [ "MyPlugin" ],
@@ -638,47 +998,48 @@ The file is read again whenever it changes, with no restart:
 
 | Change | When it applies |
 |---|---|
-| `IgnoredPlugins` | at the plugin's next load (`oxide.reload MyPlugin`) |
+| `IgnoredPlugins` | at the plugin's next load (`oxide.reload MyPlugin` on Oxide, `c.reload MyPlugin` on Carbon) |
 | `IgnoredExtensions` | at the next restart: extensions load only at start |
-| `DownloadUnityAssemblies` | at the next restart for the download at start; the repair of deleted files follows it at once |
+| `DownloadUnityAssemblies` | at the next restart for the download at start; the restoring of deleted files follows it at once |
 | `LogDays` | at the next restart |
 
-`//` comments and trailing commas are allowed. When the file is not valid JSON, the extension says
-so in the log and uses the defaults until it is fixed, without writing over it. Deleted while the
-server runs, it is written again with the options in use; to go back to the defaults, delete it
-while the server is stopped.
+`//` comments and trailing commas are allowed. If the file is not valid JSON, the extension says
+so in the log and uses the defaults until it is fixed, without writing over it. If it is deleted
+while the server runs, it is written again with the options in use; to go back to the defaults,
+delete it with the server stopped.
 
 ## Checking the result
 
-A fix is checked before it is used: a plugin must compile on Ferrite, the references of an
-extension must exist on Ferrite. That a file compiles does not prove that it works in game, so
-the extension also follows what happens to it next.
+A fix is checked before it is used: a plugin is compiled on Ferrite and must keep its line
+numbers, an extension's references must exist on Ferrite. That a file compiles does not prove it works in game, so the extension also
+follows what happens to it afterwards.
 
 ### What it follows
 
 | Check | Plugins | Extensions |
 |---|---|---|
 | Fixes applied, errors left | yes | yes |
-| Verdict of Ferrite's fixer (ModFix) | it runs before the fixes | accepted, or refused with its reason |
-| Loaded by Oxide | compiled, initialized, loaded | loaded, or why not |
-| Errors afterwards | errors in its hooks | errors that name the extension |
+| Verdict of Ferrite's fixer (ModFix) | it works before the fixes | accepted, or refused with the reason |
+| Loaded by Oxide or Carbon | compiled, initialized, loaded | loaded, or why not |
+| Errors afterwards | errors in its hooks | errors that name the extension, when this extension changed it |
 
-Oxide reports most of these things only in its log: the extension reads the log as it is written
-and puts each message with its file.
+Oxide and Carbon report most of these things only in their log: the extension reads the log as
+it is written and puts each message with its file.
 
 ### The status
 
-`oxide/data/FerritePort/status.txt` is rewritten at every start and after every change: a load,
-a reload, an error. The `ferriteport.status` command, from the server console, RCON or an admin,
-shows the same thing:
+`data/FerritePort/status.txt` is written again at every start and after every change: a load, a
+reload, an error. The `ferriteport.status` command shows the same thing, from the server console,
+RCON or an admin: on Oxide also in chat (`/ferriteport.status`), and other players are told it is
+reserved; on Carbon from an owner's F1 console (auth level 2).
 
 ```
-FerritePort 1.0.0, engines of rust-ferrite-port v1.1.5
+FerritePort 1.1.0 for Oxide, engines of rust-ferrite-port v1.2.3
 Server started 2026-12-12 18:28:40, updated 2026-12-12 18:30:00 (times are UTC+00:00)
 
 Needs attention: MyPlugin.cs
 Left alone (config/FerritePort.json): MyOtherPlugin
-Unity assemblies: present, up to date, checked 2026-12-12 18:31:12
+Unity assemblies: present, up to date, checked 2026-12-12 18:29:40
 
 Extensions (1)
   Oxide.Ext.MyExtension.dll
@@ -691,96 +1052,193 @@ Plugins (1)
   MyPlugin.cs  [needs attention]
     fixes:          2026-12-12 18:29:10  3 fixes (1 approximate), see data/FerritePort/fixed/plugins/MyPlugin.cs.txt
     load:           2026-12-12 18:29:12  loaded
-    run time:       2026-12-12 18:29:55  2 errors, last: hook OnPlayerConnected: NullReferenceException: Object reference not set to an instance of an object
+    run time:       2026-12-12 18:29:55  2 errors, last: hook OnPlayerConnected: NullReferenceException: Object reference not set to an instance of an object.
 ```
+
+On Carbon the first line says `for Carbon`, and there is also the `Oxide for Ferrite's assemblies:`
+line (see [Oxide for Ferrite's assemblies on Carbon](#oxide-for-ferrites-assemblies-on-carbon)).
 
 Every line has the time of its own event, in the server's local time, as in the day's log, so
 each line matches a line of the log: when the file was fixed (or taken from the cache), judged by
 ModFix, loaded, and when it raised its last error. A plugin loaded again after the start says
-`reloaded`; an extension rescued at the first start says `loaded as FerritePort.Oxide.Ext.MyExtension
-until the next start`, see [Load order](#load-order). When the server stops, the first line says
-`stopped` and when, and each file keeps how it did while the server ran: the plugins Oxide
-unloads on its way out are not marked `unloaded`.
+`reloaded`; on Oxide an extension rescued at the first start says `loaded as
+FerritePort.Oxide.Ext.MyExtension until the next start`, see
+[Temporary names on Oxide](#temporary-names-on-oxide). When the server stops, the
+`Server started` line says `stopped` and when, instead of `updated`, and each file keeps how it
+did while the server ran: the plugins the framework unloads on its way out are not marked
+`unloaded`.
 
-For a problem report, `status.txt` and the day's file in `oxide/logs/FerritePort` usually tell
-the whole story.
+A file just taken in hand says `loading` until the framework says how it went. If it stays so,
+the framework reported neither the load nor an error the extension recognises, for example for a
+plugin held back because a dependency is missing.
 
-A file needs attention when it has approximate fixes or errors left, when it was refused or not
-loaded, or when it raised errors after loading.
+The `Unity assemblies:` line says whether they are there and how the last check went:
+`update check after ...` until it runs, then `downloading`, `up to date`, `updated`,
+`download failed` with the reason; or `automatic download off`.
+
+For a problem report, `status.txt` and the day's file in `logs/FerritePort` usually tell the whole
+story.
+
+A file needs attention when it has approximate fixes, errors left, neutralized types, calls
+stubbed or things to check by hand, when its fixes were discarded or it could not be fixed, when
+it was refused or not loaded, or when it raised errors after loading.
+
+### The reports
+
+Every file that was fixed, or has something to say, has its report in `fixed/`.
+
+**Plugins** (`fixed/plugins/MyPlugin.cs.txt`), one line per item:
+
+- `Requires X: ...`: the required plugins, and whether they were found;
+- `Line N [rule]`, then `- before` and `+ after`: a fix; `(approximate)` when it is approximate;
+- `Note:`: what happened to `using Ferrite;`, nothing to check;
+- `To check:`: what the fixer saw but cannot fix by itself (reflection lookups, Harmony patches,
+  `// Reference:` with no replacement): to check by hand;
+- `Not applied: these fixes would move line numbers.`: the fixes discarded;
+- `Error left: line N, column M: CSxxxx ...`: the errors left; on Carbon `line 0` means a line
+  Carbon added;
+- on Carbon, `Compiled as Oxide would (does not count on Carbon)`: the errors of the compilation
+  as Oxide, which do not count.
+
+**Extensions** (`fixed/extensions/Oxide.Ext.MyExtension.dll.txt`): one `--- Title` section per
+kind of change: types remapped, types neutralized, calls stubbed, .NET types moved, access to
+non-public members, JSON converters removed, attributes, versions, references removed,
+conversion operators moved, types un-nested from `<Module>`, the fixes for Carbon, errors,
+references not found. To check by hand: `Strings that name Unity`,
+`Resources that look like embedded assemblies` and `Default values of .NET enums left as they are`.
 
 ### When nothing fixes a file
 
 The log has a warning for it, and its report lists what is left: the errors with their line, or
-the types and members that do not exist on Ferrite. From there:
+the types and members that do not exist on Ferrite. If a plugin or an extension still does not
+compile or does not work:
 
-- the fix belongs in the engines: open an issue on
-  [rust-ferrite-port](https://github.com/scalbox/rust-ferrite-port/issues) with the report. Once
-  a release of the engines has the fix, a release of this extension brings it to the server;
+- open an [issue](https://github.com/scalbox/Oxide.Ext.FerritePort/issues) on this repository,
+  or message me on Discord: <https://scalbox.com/discord>. Attach `status.txt`, the day's log and
+  the report of the file (see [Support and contributing](#support-and-contributing)). If the fix
+  belongs in the engines, it is made in
+  [rust-ferrite-port](https://github.com/scalbox/rust-ferrite-port) and reaches the server with a
+  release of this extension;
 - or the author of the plugin or extension updates it for Ferrite.
+
+The results must be identical to those of rust-ferrite-port's converters on the PC: the
+extensions fixed on the server were compared with the converters' ones, byte for byte. If a file
+fixed here differs from what the converter produces, it is a bug of this extension: open an issue
+with the two files.
+
+An error after loading does not always come from the fixes: often it is the plugin's own or its
+configuration's. To tell, try the same plugin converted with the converter on the PC, or see
+whether it gives the same error on a Unity server.
+
+Oxide's warning `Ignored '// Reference: UnityEngine.UnityWebRequestModule' in plugin 'MyPlugin', no
+such assembly` is not an error: on Ferrite those types are in `Ferrite.Engine`, which Oxide already
+gives every plugin, and the plugin compiles.
+
+If the log says `This Oxide has no ...`, `This Carbon has no ...`,
+`This Carbon does not say which extensions it loaded before FerritePort` or
+`Carbon has no library cache`, the framework has changed and this version of the extension cannot
+find a point to hook into: the part named does not work, the rest does. Update the extension, or
+open an issue with the framework's version. `shims.json is missing` or `Shim X is missing` mean a
+damaged DLL: download it again.
+
+## Common errors on the server
+
+These errors showed up in the tests on Oxide and Carbon servers, and the extension fixes them by
+itself. If you still see one, check that you have the latest version of the extension, then open
+an issue (see [Support and contributing](#support-and-contributing)). The errors that come from the
+plugin itself, such as a `NullReferenceException` in one of its hooks, are another matter: see
+[When nothing fixes a file](#when-nothing-fixes-a-file).
+
+| Error | Where | Cause | What this extension does |
+|---|---|---|---|
+| `The type 'Image.Type' is defined in an assembly that is not referenced. You must add a reference to assembly 'UnityEngine.UI'` | Oxide, compiling a plugin | Oxide compiles the plugin against the extension's original file, written for Unity | the compiler gets the loaded copy, see [The compiler and the loaded copies](#the-compiler-and-the-loaded-copies) |
+| a plugin with `// Reference: Unity.Mathematics` dropped by Oxide, or compiled by Carbon without that reference | Oxide and Carbon | that assembly does not exist on Ferrite | the line points to the Ferrite assembly with the same types |
+| `CS0246: The type or namespace name 'JetBrains' could not be found` | Carbon, compiling a plugin | Carbon gives `JetBrains.Annotations` only to the plugins that name it in a `// Reference:` line | it adds that assembly to the plugin that uses it |
+| errors on the types of another plugin, for example `CS0246` on a type of `MyOtherPlugin`, in the report | Oxide and Carbon | the plugin requires it with `// Requires: MyOtherPlugin` | it fixes the required plugin along with it, for the check only |
+| `CS0433: The type 'SteamInventory' exists in both 'Facepunch.Steamworks.Posix' and 'Facepunch.Steamworks.Win64'`, in the report | Carbon | the server holds the Steam libraries of both systems | the check uses only the one of the server's system |
+| hundreds of errors on the types of `Oxide.Ext.CarbonAliases`, in the report, under `Compiled as Oxide would (does not count on Carbon)` | Carbon | the compilation as Oxide lacks that extension, which Carbon does not need | they do not count: only the errors of the compilation as Carbon count |
+| ``Could not load type 'Oxide.Core.Event`2' from assembly 'Carbon.Oxide'`` | Carbon, loading an Oxide extension | Carbon's converter leaves Oxide's namespace on nested types | it fixes it after Carbon's conversion |
+| `Field not found: 'Oxide.Plugins.RustPlugin.lang'` | Carbon | the extension uses a field through the class that inherits it | it points the field to the class that declares it |
+| `'NullValueHandling' property specified was not found`, `'MemberSerialization' property specified was not found`, or an extension that says it cannot find its files (templates, for example) although they are there | Carbon, when an extension or a plugin reads a JSON | the extension's JSON attributes still name `Oxide.References`, which Carbon removes on purpose | it points them to `Newtonsoft.Json`, and never loads `Oxide.References` where the rest of the server sees it |
+| `NullReferenceException` in a plugin that uses an extension's libraries | Carbon | Carbon drops the extension's `RegisterLibrary` calls | it registers the libraries with Carbon |
+| `Derived method ... cannot reduce access` | Carbon, loading an extension | Carbon makes the game's members public, and an override left protected no longer fits | it makes the override public |
+| `Failed to resolve System.StringComparison` | Carbon, loading an extension | Carbon cannot rewrite the default value of a .NET enum | it moves the value to an overload |
+| `Method not found: ... Plugin.AddCovalenceCommand` | Carbon | Carbon has those methods in `RustPlugin`, not in `Plugin` | it moves the call to `CSPlugin` |
+| in `status.txt`, plugins marked `unloaded` after the server shut down | Oxide and Carbon | the framework unloads every plugin when the server stops | the status keeps how each file did while the server ran |
+| `ModFix couldn't check this file, which is compiled as it is` on Oxide, `Ferrite's source fix failed; compiling the file as it is` on Carbon | Oxide and Carbon, compiling a plugin | ModFix stops with an internal error on that source | the plugin gets this extension's fixes all the same |
+| `MyPlugin.cs: 0 fixes, see ...` in the log, for many plugins | Oxide and Carbon | ModFix had only moved `using Ferrite;`, and there was nothing to fix | the plugin goes through as it is, with no line in the log |
+| at the first start, an extension that does not load | Oxide and Carbon | the framework loaded it before FerritePort, without fixes | it loads it again at once, fixed, see [The first start](#the-first-start) |
+| at the first start, a plugin that does not compile before FerritePort starts | Carbon | Carbon compiled it before FerritePort, without fixes | once all plugins are loaded it compiles it again, fixed |
+| false errors in a plugin's report after deleting `data/FerritePort/fixed` while the server runs | Carbon | the check read the original extensions, written for Unity | the fixed copies are written again from memory |
 
 ## The fix cache
 
 ### The originals are never touched
 
-Oxide reads each plugin and extension from disk and keeps a copy in memory. The extension fixes
-that copy, and Oxide compiles or loads the result. The files in `oxide/plugins` and
-`oxide/extensions` stay as you copied them, byte for byte:
+The framework reads every plugin and extension from disk and keeps a copy in memory. The
+extension fixes that copy, and the framework compiles or loads the result. The files in the
+plugins and extensions folders stay as you copied them, byte for byte:
 
-- to update a plugin or an extension, replace the original as usual: the new version is fixed
-  from scratch;
-- to remove this extension, just remove it: at the next start Oxide loads the originals as if it
-  had never been there.
+- to update a plugin or extension, replace the original as usual: the new version is fixed from
+  scratch;
+- to remove this extension, just remove it: at the next start the framework loads the originals
+  as if it had never been there.
 
-The result is saved apart, in `oxide/data/FerritePort` (see [What it writes](#what-it-writes)):
+The result is saved apart, in `data/FerritePort` (see [What it writes](#what-it-writes)):
 
 - in `fixed/`, the fixed copy of each file, with its `.txt` report;
-- in `loaded/`, the extensions as Oxide loaded them, for the compiler;
+- on Oxide, in `loaded/`, the extensions as Oxide loaded them, for the compiler;
 - in `cache/`, what each fix depended on.
 
-A file that needs no fix has no copy in `fixed/`: Oxide uses the original.
+A file that needs no fix has no copy in `fixed/`: the framework uses the original.
 
-Do not edit the copies in `fixed/`: they are not meant for that. A copy that no longer matches
-the saved one is discarded, and the file is fixed again from the original. To change a plugin,
-edit the original in `oxide/plugins`.
+Do not edit the copies in `fixed/`: they are not meant for that. A copy that no longer matches the
+saved one is discarded, and the file is fixed again from the original. To change a plugin, edit
+the original in the plugins folder.
 
 ### When a file is fixed
 
-When Oxide loads it, never at another time:
+At the moment the framework loads it, never at another time:
 
 | File | When |
 |---|---|
-| Plugin | every time Oxide compiles it: at server start, when the `.cs` changes on disk (Oxide reloads it by itself), with `oxide.reload MyPlugin` or `oxide.load MyPlugin` |
-| Extension | at server start: Oxide loads extensions only then |
+| Plugin | every time the framework compiles it: at server start, when the `.cs` changes on disk (Oxide and Carbon reload it by themselves), with `oxide.reload MyPlugin` or `oxide.load MyPlugin` on Oxide, `c.reload MyPlugin` or `c.load MyPlugin` on Carbon |
+| Extension | at server start: Oxide and Carbon load extensions only then |
 
 Each time, before fixing, the extension looks in the cache.
 
 ### When the cache holds
 
-Fixing takes time: the plugin fixer reads every server assembly before its first fix. So each
-result is saved in `cache/` with what it depends on:
+Fixing takes time: the plugin fixer reads all the server assemblies before its first fix. So each
+result is saved in `cache/` together with what it depends on:
 
-- the file itself, after ModFix for plugins;
+- the file itself; for plugins, as it is after ModFix;
 - the version of this extension and of the engines;
-- the server assemblies: Ferrite, Oxide, the other extensions, the Unity assemblies.
+- the server assemblies: Ferrite, the framework (on Carbon also Oxide for Ferrite's assemblies),
+  the other extensions and, for extensions, the Unity assemblies;
+- for plugins, the symbols they are compiled with and the plugins they require (`// Requires:`).
 
-When the file loads again with none of these changed, the saved result is used at once, without
-even starting the engine. When something changes, the file is fixed again, always from the
+If the file is loaded again and none of this changed, the saved result is used at once, without
+even starting the engine. If something changes, the file is fixed again, always from the
 original:
 
 | What changes | What is fixed again |
 |---|---|
-| a plugin or an extension (new version, an edit) | that file |
+| a plugin or extension (new version, an edit) | that file |
 | another extension, added, removed or updated | all plugins and all extensions, which depend on it |
+| a plugin required with `// Requires:` | the plugins that require it |
 | the Unity assemblies (an update from Steam) | the extensions |
-| Ferrite or Oxide (a server update) | everything |
+| Ferrite or .NET (a server update), Oxide on Oxide | everything |
+| Carbon (an update) | everything |
+| Oxide for Ferrite's assemblies, on Carbon | everything |
 | this extension or its engines (a new release) | everything |
 
-A file is fixed again also when its copy in `fixed/`, its report or its entry in `cache/` were
-deleted or edited.
+A file is fixed again also when its copy in `fixed/` was deleted or edited, its report deleted,
+or its entry in `cache/` deleted or damaged.
 
-After the very first start the plugins are fixed once more, at the second: the extensions they
-compile against go from their temporary names to their own (see [Load order](#load-order)). From
-the third start on they come from the cache.
+After the very first start plugins are fixed once more, at the second: the extensions they
+compile against have all been fixed, and on Oxide they also go from the temporary names to their
+own (see [Load order](#load-order)). From the third start on they come from the cache.
 
 The cache can be deleted at any time: each file is fixed again at its next load.
 
@@ -792,7 +1250,7 @@ A fix taken from the cache ends with `(from cache)`:
 [FerritePort] MyPlugin.cs: 2 fixes, see data/FerritePort/fixed/plugins/MyPlugin.cs.txt (from cache)
 ```
 
-The cache also keeps how the file did the last time. If a fixed file failed to load or raised
+The cache also remembers how the file did last time. If a fixed file had not loaded or had raised
 errors, the log recalls it as soon as the file is loaded again:
 
 ```
@@ -807,8 +1265,12 @@ Clone the repository with its submodule, which holds the engines:
 git clone --recursive https://github.com/scalbox/Oxide.Ext.FerritePort.git
 ```
 
-Build against the server assemblies, downloaded into `sdk` on first use (the server DLLs from
-Steam, Oxide for Ferrite from downloads.oxidemod.com).
+The same project builds two DLLs, one for Oxide and one for Carbon, from the same sources. Each
+one builds against the assemblies of its own server, downloaded into `sdk` on first use:
+
+- `sdk/oxide-ferrite-linux`: the server DLLs from Steam, Oxide for Ferrite from
+  downloads.oxidemod.com;
+- `sdk/carbon-ferrite-linux`: the same server DLLs, Carbon for Ferrite from its GitHub release.
 
 On **Windows**:
 
@@ -822,22 +1284,36 @@ On **Linux**:
 ./Build-Extension.sh
 ```
 
-Or against a Ferrite server already on disk, without downloading the server assemblies.
+Or against Ferrite servers already on disk, without downloading the server assemblies.
 
 On **Windows**:
 
 ```powershell
-.\Build-Extension.ps1 -FerriteRoot D:\Servers\Ferrite
+.\Build-Extension.ps1 -FerriteRoot D:\Servers\Ferrite -CarbonRoot D:\Servers\FerriteCarbon
 ```
 
 On **Linux**:
 
 ```bash
-./Build-Extension.sh -FerriteRoot /srv/ferrite
+./Build-Extension.sh -FerriteRoot /srv/ferrite -CarbonRoot /srv/ferrite-carbon
 ```
 
-The DLL is written to `dist/Oxide.Ext.FerritePort.dll`. `-Help` lists every parameter. On Linux
-the GNU-style options work too: `--help`, `--ferrite-root /srv/ferrite`.
+`-FerriteRoot` is a server with Oxide, `-CarbonRoot` one with Carbon. With `-Framework Oxide` or
+`-Framework Carbon` only one DLL is built, and only its server is needed. The DLLs are written
+to `dist/Oxide.Ext.FerritePort.dll` and `dist/Carbon.Ext.FerritePort.dll`. `-Help` lists every
+parameter. On Linux the GNU-style options work too: `--help`, `--ferrite-root /srv/ferrite`,
+`--carbon-root /srv/ferrite-carbon`, `--framework Carbon`.
+
+Other parameters:
+
+- `-Version 1.2.3` gives the DLL a version; without it, it is `0.0.0`. The cache on the server
+  depends on the version and on the engines: to try a build with changed code but the same
+  version, delete `data/FerritePort/cache` on the server.
+- `-Update` brings the server assemblies in `sdk` up to date before building: needed after an
+  update of Rust, Oxide or Carbon.
+
+On Windows the engines must be there already: clone with `--recursive`, or run
+`.\Update-Engines.ps1`. On Linux the launchers download them.
 
 ### What the scripts need
 
@@ -845,7 +1321,7 @@ the GNU-style options work too: `--help`, `--ferrite-root /srv/ferrite`.
 |---|---|---|
 | **PowerShell 7** | installed by hand: the `.ps1` scripts run in it | found on the system or in `sdk/tools/linux-x64/pwsh`; otherwise the official archive (7.7 or later, on .NET 11) is downloaded there from GitHub, SHA-256 checked |
 | **.NET 11 SDK** | found on the system or in `sdk/tools/win-x64/dotnet-sdk`; otherwise the official archive is downloaded there from Microsoft, SHA-512 checked | the same, in `sdk/tools/linux-x64/dotnet-sdk` |
-| **git** | installed by hand; when it is missing, the scripts give the command: `winget install --id Git.Git -e` | installed with the package manager, see below |
+| **git** | installed by hand; when it is missing, `Update-Engines.ps1` gives the command: `winget install --id Git.Git -e` | installed with the package manager, see below |
 | **DepotDownloader** | downloaded into `sdk/tools/win-x64/depotdownloader` with the server assemblies | the same, in `sdk/tools/linux-x64/depotdownloader` |
 
 Apart from git and the Linux system packages, nothing is installed on the system: the portable
@@ -871,8 +1347,8 @@ Ubuntu), `dnf` or `yum` (Fedora, RHEL, Rocky, Alma), `zypper` (openSUSE) or `pac
 - When nothing is missing they install nothing and need no privileges.
 - If ICU cannot be installed, .NET runs without it, in globalization-invariant mode: the build
   does not need it.
-- Only x86_64 with glibc is supported: Alpine and other musl-based systems, and ARM, are not,
-  because DepotDownloader has no build for them.
+- Only x86_64 with glibc is supported: not ARM, and not Alpine or other musl-based systems, for
+  which DepotDownloader has no build.
 
 The checks for the libraries and for PowerShell are those of the engines' own Linux launcher,
 `external/rust-ferrite-port/linux/bootstrap.sh`, so the two projects install the same things.
@@ -923,72 +1399,92 @@ extension says which release of the engines it is built with.
 
 ```
 Oxide.Ext.FerritePort/
-  Oxide.Ext.FerritePort.csproj   the project, built as Oxide.Ext.FerritePort.dll
-  Build-Extension.ps1            builds the DLL into dist
+  Oxide.Ext.FerritePort.csproj   the project: ModFramework=Oxide or Carbon picks the DLL
+  Build-Extension.ps1            builds the two DLLs into dist
   Build-Extension.sh             the same on Linux: prepares the system, then runs the .ps1
   Update-Engines.ps1             downloads or moves the engines
   Update-Engines.sh              the same on Linux: prepares the system, then runs the .ps1
   linux/setup.sh                 what the two Linux launchers share: git, system packages, pwsh
-  src/                           the extension
-    FerritePortExtension.cs        the Oxide extension: load, version, rescue
-    LoadHooks.cs                   where the fixes plug into Oxide
+  src/                           what the two DLLs share
+    PortInfo.cs                    the DLL's version, engines and framework
     PluginFixes.cs                 the plugin fixes
     ReferenceFixes.cs              the '// Reference: Unity.X' lines of plugins
     AssemblyFixes.cs               the extension fixes
-    ExtensionRescue.cs             loads again the extensions that failed before this one
-    LoadedCopies.cs                the extensions as loaded, for the compiler
-    SelfInstall.cs                 moves the extension into Oxide's folder
     ShimCatalog.cs                 the types rebuilt in plugins, from the engines' shims.json
     FixCache.cs, Fingerprint.cs    the fix cache and the hashes it is keyed on
     StatusBoard.cs                 what happened to every file: status.txt
-    LogWatch.cs                    reads Oxide's log for load and hook errors
-    StatusCommand.cs               the ferriteport.status command
     UnityAssemblies.cs             downloads and updates the Unity assemblies
     PortConfig.cs                  config/FerritePort.json
-    PortLog.cs, PortFileLog.cs     the messages, in Oxide's log and in logs/FerritePort
+    PortLog.cs, PortFileLog.cs     the messages, in the framework's log and in logs/FerritePort
     SelfRepair.cs                  puts back what is deleted while the server runs
     ServerPaths.cs                 the server's folders and the extension's own
+  src/Oxide/                     Oxide.Ext.FerritePort.dll only
+    FerritePortExtension.cs        the Oxide extension: load, version, rescue
+    LoadHooks.cs                   where the fixes plug into Oxide
+    ExtensionRescue.cs             loads again the extensions that failed before this one
+    LoadedCopies.cs                the extensions as loaded, for the compiler
+    SelfInstall.cs                 moves the extension into Oxide's folder
+    LogWatch.cs                    reads Oxide's log for load and hook errors
+    StatusCommand.cs               the ferriteport.status command
+  src/Carbon/                    Carbon.Ext.FerritePort.dll only
+    FerritePortCarbon.cs           the Carbon package and extension: start, rescue, install, command
+    CarbonHooks.cs                 where the fixes plug into Carbon
+    CarbonCompatFixes.cs           completes Carbon's conversion of Oxide extensions
+    CarbonLibraries.cs             registers the extensions' libraries with Carbon
+    CarbonPlugins.cs               the references and symbols Carbon compiles plugins with
+    CarbonLogWatch.cs              reads Carbon's log for load and hook errors
+    OxidePackage.cs                downloads the Oxide for Ferrite assemblies the engines need
   external/rust-ferrite-port/    the engines (git submodule)
   .github/                       the release workflow, its notes and the changelog
 ```
 
-Folders that git ignores: `sdk` (server assemblies and portable tools), `dist` (the DLL), `work`
-(working files).
-
-## Carbon
-
-Carbon loads Oxide extensions too, but it compiles plugins and loads extensions with its own
-loader, which does not go through the points this extension hooks into. Carbon support comes
-next, ideally in the same DLL, which will detect the framework it runs on.
+Folders that git ignores: `sdk` (server assemblies and portable tools), `dist` (the DLLs), `work`
+(working files), `bin` and `obj` (intermediate build files).
 
 ## Limitations
 
-- **Plugins that require other plugins** (`// Requires:`): the required plugin's types are not
-  known to the fixer, and show up as errors left in the report. The fixes that do not depend on
-  them are applied all the same.
-- **Extensions loaded before this one**, at its first start and at the first start after an
-  update of it only: those that loaded run without
-  its fixes until the next start; those rescued under a temporary name may miss a lookup of their
-  own name as text, which is rare. See [Load order](#load-order).
-- **Approximate fixes**: some Unity features have no exact counterpart in Ferrite. The report
-  marks them, and they deserve a test in game.
+- **Plugins that require other plugins** (`// Requires:`): the required plugin is looked for in
+  the plugins folder only. When it is not there, its types show up as errors left in the report,
+  which says so. The fixes that do not depend on those types are applied all the same.
+- **Extensions loaded before this one**, only at its first start and, on Oxide, at the first
+  start after an update of it: those that loaded run without its fixes until the next start. On
+  Oxide those rescued under a temporary name may miss a lookup of their own name as text, which
+  is rare. See [The first start](#the-first-start).
+- **Approximate fixes**: some features have no exact counterpart: `Rigidbody.maxLinearVelocity`
+  (the speed can exceed the limit for one physics step), `NavMeshObstacle` (it does not change
+  the navmesh) and, on Carbon, `GetFunction` of the libraries. The report marks them, and they
+  deserve a test in game.
+- **Harmony patches on the game's async methods**: on Ferrite some game methods return
+  `ValueTask`, such as `CompanionServer.Handlers.MapMarkers.Execute`, and Harmony cannot patch
+  that method (`Method not found: '?'`), before it even reaches the plugin's code. This extension
+  cannot fix it: it takes an update of the plugin or of Harmony in Oxide and Carbon. The plugin
+  loads without that patch.
 - **Performance**: the first plugin fixed after a start takes a few seconds more, while the
-  fixer reads the server assemblies; the next ones reuse them. Plugins taken from the
-  [cache](#the-fix-cache) skip this.
-- **Errors after loading**: they are told apart by what Oxide writes in its log. An error in an
-  extension's code is attributed to it only when the message names the extension.
+  fixer reads the server assemblies; the next ones reuse them, until the references or the
+  symbols of the compilation change: a plugin with different `// Reference:` lines, or a new
+  compile batch, has them read again. On Carbon the check as Carbon adds another read. Plugins
+  taken from the [cache](#the-fix-cache) skip this.
+- **Errors after loading**: they are told apart by what Oxide, or Carbon, writes in its log. An
+  error in an extension's code is attributed to it only when the message names the extension,
+  and only for the extensions this extension changed.
 - **Downloads from the server**: the Unity assemblies need the server to reach Steam, GitHub and
   downloads.oxidemod.com. Where the host blocks them, provide the assemblies yourself, see
   [Unity assemblies for extensions](#unity-assemblies-for-extensions). Oxide for Unity is
-  downloaded unverified: oxidemod.com publishes no hash for its packages.
+  downloaded unverified: oxidemod.com publishes no hash for its packages. On Carbon the server
+  must also reach downloads.oxidemod.com for
+  [Oxide for Ferrite's assemblies](#oxide-for-ferrites-assemblies-on-carbon), downloaded
+  unverified for the same reason.
 
 ## Releases
 
 Every version gets its own git tag, `vMAJOR.MINOR.PATCH`. Each tag pushed to GitHub starts the
 `Release` workflow, which:
 
-- builds `Oxide.Ext.FerritePort.dll`, with the version of the tag;
-- attaches it to a GitHub release with the same name, next to the source archives GitHub adds;
+- builds `Oxide.Ext.FerritePort.dll` and `Carbon.Ext.FerritePort.dll`, with the version of the
+  tag;
+- attaches them to a GitHub release titled
+  `Oxide.Ext.FerritePort and Carbon.Ext.FerritePort <tag>`, next to the source archives GitHub
+  adds;
 - writes the release description: first what is new in that version, from
   `.github/changelog/<tag>.md` (also the message of the annotated tag), then the version of
   rust-ferrite-port the engines come from, then `.github/release-notes.md`, the part that is the
@@ -998,18 +1494,48 @@ A tag deleted and pushed again rebuilds its release from scratch.
 
 ## Support and contributing
 
-- **Problems or questions:** open an
-  [issue](https://github.com/scalbox/Oxide.Ext.FerritePort/issues), with
-  `oxide/data/FerritePort/status.txt`, the day's file in `oxide/logs/FerritePort` and the report
-  of the file, in `oxide/data/FerritePort/fixed`.
-- **Private contact:** message **Scalbox** on Discord: <https://scalbox.com/discord>.
-- **Contributing:** volunteers for testing and development are welcome. Get in touch through an
-  issue or on Discord.
+### A plugin or an extension does not work or does not compile
+
+1. Open an [issue](https://github.com/scalbox/Oxide.Ext.FerritePort/issues) on this repository.
+2. Attach `status.txt`, the day's log, the report of the file and, if needed, the console log or
+   `Carbon.Harmony.log`: when and where to find them is explained in
+   [Plugins or extensions that do not work](#plugins-or-extensions-that-do-not-work).
+3. Instead of the plugin or extension, give its name, its version and the link to the page you
+   downloaded it from.
+
+**Never upload the plugin or extension in an issue, nor its fixed copies**, above all if it is a
+paid one: an issue is public, and the file belongs to its author.
+
+If the original is needed for the tests, we ask you for it privately:
+
+- if you opened an issue, we contact you there to have it sent privately;
+- if you wrote to us on Discord, with a private message on Discord.
+
+> **The file is used for the tests only, and then deleted.**
+
+### Questions and private contact
+
+For questions, open an [issue](https://github.com/scalbox/Oxide.Ext.FerritePort/issues) on this
+repository, or message me privately on Discord, **Scalbox**: <https://scalbox.com/discord>.
+
+### Contributing
+
+> **Volunteers wanted for testing and development.**
+
+How you can help:
+
+- **Testing:** try plugins and extensions on your Ferrite server, with Oxide or Carbon, and report
+  what does not work (see
+  [A plugin or an extension does not work or does not compile](#a-plugin-or-an-extension-does-not-work-or-does-not-compile));
+- **Development:** fixes and new features, in C#.
+
+To offer your help, open an issue or message me on Discord, **Scalbox**:
+<https://scalbox.com/discord>.
 
 ## Third-party code
 
 The plugins and extensions this extension fixes are someone else's product. The copies saved in
-`oxide/data/FerritePort` are modified copies:
+`data/FerritePort`, on Oxide as on Carbon, are modified copies:
 
 - use them on your own server only;
 - do not redistribute them.

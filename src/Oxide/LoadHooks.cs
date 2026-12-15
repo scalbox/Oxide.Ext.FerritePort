@@ -81,7 +81,7 @@ namespace Oxide.Ext.FerritePort
                 : AccessTools.Method(compilation, "AddReference", new[] { compilablePlugin, typeof(string) });
             if (addReference != null)
             {
-                _harmony.Patch(addReference, prefix: new HarmonyMethod(typeof(ReferenceFixes), nameof(ReferenceFixes.BeforeAddReference)));
+                _harmony.Patch(addReference, prefix: new HarmonyMethod(typeof(LoadHooks), nameof(BeforeAddReference)));
             }
             else
             {
@@ -266,6 +266,39 @@ namespace Oxide.Ext.FerritePort
             catch (Exception exception)
             {
                 PortLog.Error("Could not resolve " + __0 + " for the compiler, the original is used", exception);
+            }
+        }
+
+        /// <summary>
+        /// Harmony prefix on Compilation.AddReference(CompilablePlugin, string): the name of a
+        /// '// Reference:' line, replaced when it is a Unity assembly Ferrite lacks
+        /// (<see cref="ReferenceFixes"/>).
+        /// </summary>
+        /// <param name="__0">
+        /// Harmony passes the first argument of AddReference: the CompilablePlugin whose line is read,
+        /// taken as object because the type is internal. Only its Name is read, for the log.
+        /// </param>
+        /// <param name="__1">
+        /// Harmony passes the second argument by reference: the assembly name of the '// Reference:'
+        /// line. Rewritten to the Ferrite assembly when one replaces it; AddReference then goes on
+        /// with the new name. Left as it is otherwise.
+        /// </param>
+        private static void BeforeAddReference(object __0, ref string __1)
+        {
+            try
+            {
+                var field = __0 == null ? null : __0.GetType().GetField("Name", BindingFlags.Public | BindingFlags.Instance);
+                var name = field != null ? field.GetValue(__0) as string : null;
+                var replacement = ReferenceFixes.Replacement(name == null ? null : name + ".cs", __1);
+                if (replacement != null)
+                {
+                    __1 = replacement;
+                }
+            }
+            catch (Exception exception)
+            {
+                // Oxide goes on with the name as it was.
+                PortLog.Error("Could not check the reference " + __1, exception);
             }
         }
 

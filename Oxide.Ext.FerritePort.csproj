@@ -1,15 +1,23 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    The extension compiles against the assemblies of a Ferrite server with Oxide installed, never
-    shipped with it: the server already has them. Build-Extension.ps1 passes their folders as
-    FerriteBin (Ferrite's bin) and OxideDir (the folder of Oxide.Core.dll), and the version of
-    rust-ferrite-port the engines come from as EnginesVersion.
+    One project, two DLLs: ModFramework says which framework the build is for.
+      Oxide:  Oxide.Ext.FerritePort.dll, with the OXIDE symbol.
+      Carbon: Carbon.Ext.FerritePort.dll, with the CARBON symbol.
+    The code shared by both is in src; what only one framework has is in src/Oxide or src/Carbon,
+    and the few lines that differ in the shared code are under #if OXIDE / #if CARBON. One DLL
+    cannot serve both: each framework reads every type of the DLL it loads, and a type built on
+    the other framework's classes does not load there.
+
+    The DLLs compile against the assemblies of a Ferrite server, never shipped with them: the
+    server already has them. Build-Extension.ps1 passes their folders as FerriteBin (Ferrite's
+    bin), and OxideDir (the folder of Oxide.Core.dll) for Oxide or CarbonManaged (carbon/managed) for Carbon,
+    and the version of rust-ferrite-port the engines come from as EnginesVersion.
   -->
   <PropertyGroup>
+    <ModFramework Condition="'$(ModFramework)' == ''">Oxide</ModFramework>
     <TargetFramework>net11.0</TargetFramework>
     <RootNamespace>Oxide.Ext.FerritePort</RootNamespace>
-    <AssemblyName>Oxide.Ext.FerritePort</AssemblyName>
     <Version>0.0.0</Version>
     <Authors>Scalbox</Authors>
     <Description>Ports Unity-era Rust plugins and extensions to Ferrite while the server loads them.</Description>
@@ -20,6 +28,8 @@
     <Deterministic>true</Deterministic>
     <DebugType>none</DebugType>
     <GenerateDependencyFile>false</GenerateDependencyFile>
+    <!-- Each framework builds in its own folder: the two builds do not undo each other. -->
+    <IntermediateOutputPath>obj/$(Configuration)/$(ModFramework)/</IntermediateOutputPath>
     <!-- Only the sources listed below: the submodule holds .cs files that are not part of it. -->
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
@@ -28,8 +38,20 @@
     <EnginesVersion Condition="'$(EnginesVersion)' == ''">unknown</EnginesVersion>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(ModFramework)' == 'Oxide'">
+    <AssemblyName>Oxide.Ext.FerritePort</AssemblyName>
+    <DefineConstants>$(DefineConstants);OXIDE</DefineConstants>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(ModFramework)' == 'Carbon'">
+    <AssemblyName>Carbon.Ext.FerritePort</AssemblyName>
+    <DefineConstants>$(DefineConstants);CARBON</DefineConstants>
+  </PropertyGroup>
+
   <ItemGroup>
-    <Compile Include="src/**/*.cs" />
+    <Compile Include="src/*.cs" />
+    <Compile Include="src/Oxide/**/*.cs" Condition="'$(ModFramework)' == 'Oxide'" />
+    <Compile Include="src/Carbon/**/*.cs" Condition="'$(ModFramework)' == 'Carbon'" />
     <!-- The engines of rust-ferrite-port, compiled from the submodule: one copy for both. -->
     <Compile Include="external/rust-ferrite-port/common/FerritePluginFixer.cs" Link="Engines/FerritePluginFixer.cs" />
     <Compile Include="external/rust-ferrite-port/common/UnityToFerritePatcher.cs" Link="Engines/UnityToFerritePatcher.cs" />
@@ -43,19 +65,35 @@
     <AssemblyMetadata Include="EnginesVersion" Value="$(EnginesVersion)" />
   </ItemGroup>
 
+  <!-- Both: Ferrite's fixer, Roslyn, Mono.Cecil and Harmony from bin. The engines call Oxide's
+       publicizer through reflection (OxidePublicizer): no reference to it, and none to
+       Oxide.References. -->
   <ItemGroup>
-    <Reference Include="Oxide.Core" HintPath="$(OxideDir)/Oxide.Core.dll" Private="false" />
-    <Reference Include="Oxide.Common" HintPath="$(OxideDir)/Oxide.Common.dll" Private="false" />
-    <!-- Oxide.References embeds its own Mono.Cecil, Newtonsoft and more: behind an alias, its
-         types do not clash with Ferrite's. -->
-    <Reference Include="Oxide.References" HintPath="$(OxideDir)/Oxide.References.dll" Private="false" Aliases="OxideReferences" />
-    <Reference Include="Oxide.Publicize" HintPath="$(OxideDir)/Oxide.Publicize.dll" Private="false" />
     <Reference Include="Ferrite.Mods.Fix" HintPath="$(FerriteBin)/Ferrite.Mods.Fix.dll" Private="false" />
     <Reference Include="Microsoft.CodeAnalysis" HintPath="$(FerriteBin)/Microsoft.CodeAnalysis.dll" Private="false" />
     <Reference Include="Microsoft.CodeAnalysis.CSharp" HintPath="$(FerriteBin)/Microsoft.CodeAnalysis.CSharp.dll" Private="false" />
     <Reference Include="Mono.Cecil" HintPath="$(FerriteBin)/Mono.Cecil.dll" Private="false" />
     <Reference Include="Mono.Cecil.Rocks" HintPath="$(FerriteBin)/Mono.Cecil.Rocks.dll" Private="false" />
     <Reference Include="0Harmony" HintPath="$(FerriteBin)/0Harmony.dll" Private="false" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(ModFramework)' == 'Oxide'">
+    <Reference Include="Oxide.Core" HintPath="$(OxideDir)/Oxide.Core.dll" Private="false" />
+    <Reference Include="Oxide.Common" HintPath="$(OxideDir)/Oxide.Common.dll" Private="false" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(ModFramework)' == 'Carbon'">
+    <Reference Include="Carbon.Common" HintPath="$(CarbonManaged)/Carbon.Common.dll" Private="false" />
+    <Reference Include="Carbon.SDK" HintPath="$(CarbonManaged)/Carbon.SDK.dll" Private="false" />
+    <Reference Include="Facepunch.System" HintPath="$(FerriteBin)/Facepunch.System.dll" Private="false" />
+    <Reference Include="Facepunch.Console" HintPath="$(FerriteBin)/Facepunch.Console.dll" Private="false" />
+    <Reference Include="Facepunch.UnityEngine" HintPath="$(FerriteBin)/Facepunch.UnityEngine.dll" Private="false" />
+    <Reference Include="Ferrite.Engine" HintPath="$(FerriteBin)/Ferrite.Engine.dll" Private="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Folder Include="dist\" />
+    <Folder Include="obj\" />
   </ItemGroup>
 
 </Project>

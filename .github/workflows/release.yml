@@ -1,5 +1,6 @@
-# Every pushed tag builds Oxide.Ext.FerritePort.dll and attaches it to a GitHub release with
-# the same name, next to the source archives GitHub adds by itself. The release description is
+# Every pushed tag builds the two DLLs, Oxide.Ext.FerritePort.dll for Oxide and
+# Carbon.Ext.FerritePort.dll for Carbon, and attaches them to a GitHub release with the same
+# name, next to the source archives GitHub adds by itself. The release description is
 # composed from the tagged commit: first what is new in that version, from
 # .github/changelog/<tag>.md (also the message of the annotated tag), then the version of
 # rust-ferrite-port the engines come from, then the text that is the same for every version,
@@ -41,7 +42,7 @@ jobs:
         with:
           dotnet-version: '11.0.x'
 
-      - name: Build the extension
+      - name: Build the extension for Oxide and for Carbon
         shell: pwsh
         run: |
           # v1.2.0 -> 1.2.0: the version of the DLL, shown in the server log.
@@ -77,5 +78,5 @@ jobs:
             cat .github/release-notes.md >> "$notes_file"
           fi
 
-          gh release create "$GITHUB_REF_NAME" dist/Oxide.Ext.FerritePort.dll --verify-tag \
-            --title "Oxide.Ext.FerritePort $GITHUB_REF_NAME" --notes-file "$notes_file"
+          gh release create "$GITHUB_REF_NAME" dist/Oxide.Ext.FerritePort.dll dist/Carbon.Ext.FerritePort.dll --verify-tag \
+            --title "Oxide.Ext.FerritePort and Carbon.Ext.FerritePort $GITHUB_REF_NAME" --notes-file "$notes_file"
