@@ -67,6 +67,10 @@ namespace Oxide.Ext.FerritePort
             {
                 LoadedCopies.StoreEarlier(Manager);
                 RescueEarlierExtensions();
+
+                // Only with the hooks in: Oxide may still have to load these files from its
+                // folder, and the hook on LoadExtension tells it to skip them once moved.
+                StrayExtensions.MoveAll(false);
             }
 
             SelfInstall.Run(Filename);
@@ -79,6 +83,7 @@ namespace Oxide.Ext.FerritePort
         public override void OnModLoad()
         {
             LoadHooks.StopFilteringLog();
+            StrayExtensions.ExtensionsLoaded = true;
             try
             {
                 LoadedCopies.RemoveStale();
@@ -140,7 +145,7 @@ namespace Oxide.Ext.FerritePort
         /// <param name="plugin">The plugin Oxide added.</param>
         private static void OnPluginAdded(Plugin plugin)
         {
-            StatusBoard.PluginAdded(plugin.Name, plugin.Filename);
+            StatusBoard.PluginAdded(plugin.Name, plugin.Filename, plugin.Title);
         }
 
         /// <summary>A plugin was unloaded: the status records it, unless the server is stopping.</summary>

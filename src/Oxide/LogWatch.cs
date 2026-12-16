@@ -33,6 +33,12 @@ namespace Oxide.Ext.FerritePort
         /// <summary>Oxide's line for an error in a plugin's hook: the hook, then the plugin.</summary>
         private static readonly Regex HookError =new Regex(@"^Failed to call hook '(?<hook>[^']+)' on plugin '(?<name>.+?) v\d[^']*'(?<rest>.*)$", RegexOptions.Singleline);
 
+        /// <summary>Oxide's line for a plugin's timer whose callback threw.</summary>
+        private static readonly Regex TimerError = new Regex(@"^Failed to run a [\d.,]+ timer in '(?<name>.+?) v\d[^']*'(?<rest>.*)$", RegexOptions.Singleline);
+
+        /// <summary>Oxide's line for a plugin's web request callback that threw.</summary>
+        private static readonly Regex WebRequestError = new Regex(@"^Web request callback raised an exception in '(?<name>.+?) v\d[^']*' plugin(?<rest>.*)$", RegexOptions.Singleline);
+
         /// <summary>
         /// The messages written while an extension loads, on the thread that loads it; null when
         /// nothing is being collected.
@@ -213,8 +219,8 @@ namespace Oxide.Ext.FerritePort
         /// <summary>
         /// Handles one message: copies Oxide's warnings, errors and load lines to FerritePort's log;
         /// while an extension loads, collects them; otherwise records in the status the plugin that
-        /// failed to compile, initialize or load, the hook that failed, and the errors that name an
-        /// extension FerritePort changed. Never throws.
+        /// failed to compile, initialize or load, the hook, timer or web request callback that
+        /// failed, and the errors that name an extension FerritePort changed. Never throws.
         /// </summary>
         /// <param name="type">The level of the message.</param>
         /// <param name="format">The message, a composite format string.</param>
@@ -280,6 +286,16 @@ namespace Oxide.Ext.FerritePort
                 {
                     StatusBoard.RuntimeError(StatusBoard.Plugins, StatusBoard.PluginFile(match.Groups["name"].Value),
                         "hook " + match.Groups["hook"].Value + Detail(match.Groups["rest"].Value));
+                }
+                else if ((match = TimerError.Match(message)).Success)
+                {
+                    StatusBoard.RuntimeError(StatusBoard.Plugins, StatusBoard.PluginFile(match.Groups["name"].Value),
+                        "timer" + Detail(match.Groups["rest"].Value));
+                }
+                else if ((match = WebRequestError.Match(message)).Success)
+                {
+                    StatusBoard.RuntimeError(StatusBoard.Plugins, StatusBoard.PluginFile(match.Groups["name"].Value),
+                        "web request callback" + Detail(match.Groups["rest"].Value));
                 }
 
                 if (type == LogType.Error)

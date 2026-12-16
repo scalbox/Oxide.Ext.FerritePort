@@ -55,7 +55,9 @@ Carbon it runs from the next start.
 The status (`status.txt`, or the `ferriteport.status` command) says what happened to every file.
 The Unity assemblies for extensions are downloaded from Steam by the extension itself; on Carbon it
 also downloads Oxide for Ferrite's assemblies from downloads.oxidemod.com, used as references only.
-What is deleted by hand while the server runs is put back by itself.
+What is deleted by hand while the server runs is put back by itself. On Oxide, an extension that
+updates itself into Oxide's own folder is moved into `oxide/extensions`, so that only one copy of
+it loads.
 
 **Requirements:** a Ferrite server with Oxide for Ferrite or Carbon for Ferrite, and the
 FerritePort DLL for that framework.

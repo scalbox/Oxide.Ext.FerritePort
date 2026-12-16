@@ -74,13 +74,17 @@ namespace Oxide.Ext.FerritePort
             return OfFiles(files);
         }
 
-        /// <summary>What every fix depends on: this extension and the engines it carries.</summary>
+        /// <summary>
+        /// What every fix depends on: this extension and the engines it carries. The module's id
+        /// comes last: the build is deterministic, so it changes only when the DLL does, and a
+        /// build with other engines under the same version numbers still starts a new cache.
+        /// </summary>
         public static string Versions
         {
             get
             {
-                var version = typeof(Fingerprint).Assembly.GetName().Version;
-                return version + "/" + PortInfo.EnginesVersion;
+                var assembly = typeof(Fingerprint).Assembly;
+                return assembly.GetName().Version + "/" + PortInfo.EnginesVersion + "/" + assembly.ManifestModule.ModuleVersionId.ToString("N");
             }
         }
     }

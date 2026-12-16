@@ -303,14 +303,23 @@ namespace Oxide.Ext.FerritePort
         }
 
         /// <summary>
-        /// Prefix on ExtensionManager.LoadExtension: starts reading the log, to catch the reason
-        /// ModFix or Oxide gives if the extension is not loaded.
+        /// Prefix on ExtensionManager.LoadExtension: skips an extension in Oxide's own folder that
+        /// belongs in oxide/extensions (see StrayExtensions), where it is moved and loaded from;
+        /// otherwise starts reading the log, to catch the reason ModFix or Oxide gives if the
+        /// extension is not loaded.
         /// </summary>
         /// <remarks>Harmony matches filename by name, as in ExtensionManager.LoadExtension.</remarks>
         /// <param name="filename">The extension's file, as Oxide passes it to LoadExtension.</param>
-        private static void BeforeLoadExtension(string filename)
+        /// <returns>False to skip the load of a moved file; true, also on any failure, to load it.</returns>
+        private static bool BeforeLoadExtension(string filename)
         {
+            if (StrayExtensions.ShouldSkip(filename))
+            {
+                return false;
+            }
+
             LogWatch.BeginCapture();
+            return true;
         }
 
         /// <summary>
@@ -327,7 +336,7 @@ namespace Oxide.Ext.FerritePort
         {
             try
             {
-                if (filename == null || AssemblyFixes.IsLeftAlone(filename))
+                if (filename == null || AssemblyFixes.IsLeftAlone(filename) || StrayExtensions.ShouldSkip(filename))
                 {
                     return;
                 }

@@ -398,7 +398,7 @@ namespace Oxide.Ext.FerritePort
                     var plugin = Payload(args);
                     if (plugin != null)
                     {
-                        StatusBoard.PluginAdded(plugin.Name, plugin.FileName);
+                        StatusBoard.PluginAdded(plugin.Name, plugin.FileName, plugin.Title);
                     }
                 });
                 Services.Events.Subscribe(CarbonEvent.PluginUnloaded, args =>

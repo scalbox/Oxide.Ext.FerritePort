@@ -31,6 +31,19 @@ namespace Oxide.Ext.FerritePort
         /// </summary>
         private static readonly Regex HookError = new Regex(@"^Failed to call (?:internal )?hook '(?<hook>[^']+)' on plugin '(?<name>.+?) v\d[^']*'(?:\s*\[\d+\])?(?<rest>.*)$", RegexOptions.Singleline);
 
+        /// <summary>
+        /// Carbon's line for a plugin's timer whose callback threw; the plugin is named by its
+        /// title ("Timer of 5s has failed in 'My Plugin v1.0.0 by Me' [callback]").
+        /// </summary>
+        private static readonly Regex TimerError = new Regex(@"^Timer of [\d.,]+s has failed in '(?<name>.+?) v\d[^']*'(?:\s*\[callback\])?(?<rest>.*)$", RegexOptions.Singleline);
+
+        /// <summary>
+        /// Carbon's line for a plugin's web request callback that threw; the plugin is named by
+        /// its title, as for timers, and a number in brackets follows ("... in 'My Plugin v1.0.0
+        /// by Me' plugin [0]").
+        /// </summary>
+        private static readonly Regex WebRequestError = new Regex(@"^Web request callback raised an exception in '(?<name>.+?) v\d[^']*' plugin(?:\s*\[\d+\])?(?<rest>.*)$", RegexOptions.Singleline);
+
         /// <summary>Carbon's info lines that tell what was loaded: copied to FerritePort's log.</summary>
         private static readonly Regex LoadLine = new Regex(@"^(?:Loaded|Unloaded|Preloaded) (?:plugin|extension|package) |^Loading package ", RegexOptions.None);
 
@@ -95,8 +108,8 @@ namespace Oxide.Ext.FerritePort
         /// <summary>
         /// Handles one message: copies Carbon's warnings, errors and load lines to FerritePort's
         /// log; while an extension loads, collects them; otherwise records in the status the
-        /// plugin that failed to compile, the hook that failed, and the errors that name an
-        /// extension FerritePort changed. Never throws.
+        /// plugin that failed to compile, the hook, timer or web request callback that failed, and
+        /// the errors that name an extension FerritePort changed. Never throws.
         /// </summary>
         /// <param name="level">Info, Warning or Error.</param>
         /// <param name="message">The message as Carbon wrote it.</param>
@@ -159,6 +172,16 @@ namespace Oxide.Ext.FerritePort
                 {
                     StatusBoard.RuntimeError(StatusBoard.Plugins, StatusBoard.PluginFile(match.Groups["name"].Value),
                         "hook " + match.Groups["hook"].Value + Detail(match.Groups["rest"].Value));
+                }
+                else if ((match = TimerError.Match(message)).Success)
+                {
+                    StatusBoard.RuntimeError(StatusBoard.Plugins, StatusBoard.PluginFile(match.Groups["name"].Value),
+                        "timer" + Detail(match.Groups["rest"].Value));
+                }
+                else if ((match = WebRequestError.Match(message)).Success)
+                {
+                    StatusBoard.RuntimeError(StatusBoard.Plugins, StatusBoard.PluginFile(match.Groups["name"].Value),
+                        "web request callback" + Detail(match.Groups["rest"].Value));
                 }
 
                 if (level == "Error")

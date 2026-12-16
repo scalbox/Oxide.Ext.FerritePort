@@ -48,16 +48,27 @@ namespace Oxide.Ext.FerritePort
         }
 
         /// <summary>
-        /// Called by Oxide when the plugin joins the plugin manager: registers the status command
-        /// with Covalence. A failure is logged and the plugin stays loaded without it.
+        /// Called by Oxide when the plugin joins the plugin manager: declares the status command,
+        /// then lets Oxide register it. AddCovalenceCommand only adds the command to the plugin's
+        /// list, and the base method hands that list to Covalence: declared after it, the command
+        /// would never reach the console. A failure is logged and the plugin stays loaded
+        /// without it.
         /// </summary>
         /// <param name="manager">The plugin manager the plugin is added to.</param>
         public override void HandleAddedToManager(PluginManager manager)
         {
-            base.HandleAddedToManager(manager);
             try
             {
                 AddCovalenceCommand(new[] { StatusCommand }, new string[0], Status);
+            }
+            catch (Exception exception)
+            {
+                PortLog.Error("Could not declare the " + StatusCommand + " command; see data/FerritePort/status.txt", exception);
+            }
+
+            try
+            {
+                base.HandleAddedToManager(manager);
             }
             catch (Exception exception)
             {

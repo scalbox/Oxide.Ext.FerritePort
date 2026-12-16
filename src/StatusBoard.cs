@@ -93,7 +93,8 @@ namespace Oxide.Ext.FerritePort
         private const string TimeFormat = "yyyy-MM-dd HH:mm:ss";
 
         /// <summary>
-        /// Guards the records, <see cref="LoadedBefore"/>, <see cref="PluginFiles"/> and the stop time.
+        /// Guards the records, <see cref="LoadedBefore"/>, <see cref="PluginFiles"/>,
+        /// <see cref="PluginTitles"/> and the stop time.
         /// </summary>
         private static readonly object Lock = new object();
 
@@ -140,6 +141,13 @@ namespace Oxide.Ext.FerritePort
         /// Plugin class name to file name, from the plugins Oxide added: hook errors name the class.
         /// </summary>
         private static readonly Dictionary<string, string> PluginFiles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Plugin title to file name: Carbon names the plugin by its title when a timer or a web
+        /// request callback fails ("Timer of 5s has failed in 'My Plugin v1.0.0 by Me'").
+        /// Looked up only when no class has the name.
+        /// </summary>
+        private static readonly Dictionary<string, string> PluginTitles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>Writes status.txt once a burst of events is over (<see cref="ScheduleSave"/>).</summary>
         private static readonly Timer SaveTimer = new Timer(_ => Save(), null, Timeout.Infinite, Timeout.Infinite);
@@ -323,12 +331,13 @@ namespace Oxide.Ext.FerritePort
         }
 
         /// <summary>
-        /// Oxide added a plugin: it is loaded, and its class name is kept to find its file when
-        /// a hook error names the class.
+        /// The framework added a plugin: it is loaded, and its class name and title are kept to
+        /// find its file when an error names the plugin.
         /// </summary>
         /// <param name="pluginName">The plugin's class name.</param>
         /// <param name="fileName">The plugin's file, with or without its folder.</param>
-        public static void PluginAdded(string pluginName, string fileName)
+        /// <param name="title">The plugin's title, or null.</param>
+        public static void PluginAdded(string pluginName, string fileName, string title)
         {
             if (string.IsNullOrEmpty(pluginName) || string.IsNullOrEmpty(fileName))
             {
@@ -339,6 +348,10 @@ namespace Oxide.Ext.FerritePort
             lock (Lock)
             {
                 PluginFiles[pluginName] = name;
+                if (!string.IsNullOrEmpty(title))
+                {
+                    PluginTitles[title] = name;
+                }
             }
 
             Loaded(Plugins, name);
@@ -354,15 +367,20 @@ namespace Oxide.Ext.FerritePort
             }
         }
 
-        /// <summary>The file of a plugin, from its class name or its script name.</summary>
-        /// <param name="pluginName">The plugin's class name or script name.</param>
-        /// <returns>The file name Oxide gave for it, or the name with ".cs" when it is not known.</returns>
+        /// <summary>The file of a plugin, from its class name, its script name or its title.</summary>
+        /// <param name="pluginName">The plugin's class name, script name or title.</param>
+        /// <returns>The file name the framework gave for it, or the name with ".cs" when it is not known.</returns>
         public static string PluginFile(string pluginName)
         {
             lock (Lock)
             {
                 string file;
-                return PluginFiles.TryGetValue(pluginName, out file) ? file : pluginName + ".cs";
+                if (PluginFiles.TryGetValue(pluginName, out file) || PluginTitles.TryGetValue(pluginName, out file))
+                {
+                    return file;
+                }
+
+                return pluginName + ".cs";
             }
         }
 

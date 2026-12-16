@@ -281,7 +281,7 @@ namespace Oxide.Ext.FerritePort
         private static bool Changed(PatchReport report)
         {
             return report.Mapped.Count + report.Neutralized.Count + report.Stubbed.Count + report.Relocated.Count
-                + report.Retargeted.Count + report.AccessGranted.Count + report.Dropped.Count
+                + report.Simplified.Count + report.Retargeted.Count + report.AccessGranted.Count + report.Dropped.Count
                 + report.AttributeFixes.Count + report.VersionUpdates.Count + report.RemovedReferences.Count
                 + report.OverridesWidened.Count + report.DefaultsSplit.Count + report.PluginCallsRetargeted.Count
                 + report.Unnested + report.Opened > 0;
@@ -300,6 +300,7 @@ namespace Oxide.Ext.FerritePort
                 Tuple.Create("Unity types with no counterpart, neutralized", report.Neutralized),
                 Tuple.Create("Calls turned into no-ops (degraded features)", report.Stubbed),
                 Tuple.Create("Conversion operators moved to the type that declares them in Ferrite", report.Relocated),
+                Tuple.Create("Members Rust for Ferrite simplified (EncryptedValue dropped, properties turned into fields)", report.Simplified),
                 Tuple.Create(".NET types that live in another assembly on .NET 11, retargeted", report.Retargeted),
                 Tuple.Create("Assemblies whose non-public types or members it uses (IgnoresAccessChecksTo added)", report.AccessGranted),
                 Tuple.Create("Overrides made public, because Carbon publicizes their base member", report.OverridesWidened),
