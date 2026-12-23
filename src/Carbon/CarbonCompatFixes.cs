@@ -18,7 +18,8 @@ namespace Oxide.Ext.FerritePort
     ///   - Oxide.Core.Event and its generic forms become types nested in Carbon's OxideEvents,
     ///     but keep the namespace Oxide.Core, which a nested type does not have: "Could not load
     ///     type 'Oxide.Core.Event`2' from assembly 'Carbon.Oxide'". The namespace is cleared on
-    ///     every nested type reference;
+    ///     every nested type reference. The engine already takes the event types out of the calls
+    ///     that add a handler: this covers every other use of them;
     ///   - a field is read through the class Oxide declared it in (CSharpPlugin.lang), which
     ///     Carbon maps to a class that inherits it: .NET does not look for a field in the base
     ///     classes ("Field not found: 'Oxide.Plugins.RustPlugin.lang'"). The reference is moved

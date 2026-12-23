@@ -277,8 +277,10 @@ namespace Oxide.Ext.FerritePort
             catch (Exception exception)
             {
                 PortLog.Warning("Could not move " + ServerPaths.OwnFileName + " into " + ServerPaths.Hint(ServerPaths.InstallDir)
-                    + " (" + exception.Message + "): it keeps loading from " + ServerPaths.UserExtensionsHint
-                    + ", and the extensions that fail before it are loaded again, fixed, at every start");
+                    + " (" + exception.Message + "): " + (update
+                        ? "the version already there keeps running, and the update is tried again at the next start"
+                        : "it keeps loading from " + ServerPaths.UserExtensionsHint
+                          + ", and the extensions that fail before it are loaded again, fixed, at every start"));
             }
         }
 

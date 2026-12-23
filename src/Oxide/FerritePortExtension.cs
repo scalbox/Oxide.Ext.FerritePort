@@ -197,7 +197,7 @@ namespace Oxide.Ext.FerritePort
 
                 // Its assembly loaded, then its own code failed: that code may have changed the
                 // game already, and a second copy would run next to it.
-                if (loadedAssemblies.Contains(Path.GetFileNameWithoutExtension(file)))
+                if (loadedAssemblies.Contains(AssemblyNameOf(file)))
                 {
                     PortLog.Warning(Path.GetFileName(file) + " was loaded before FerritePort and failed while starting:"
                         + " it is fixed at the next start");
@@ -213,6 +213,22 @@ namespace Oxide.Ext.FerritePort
                 PortLog.Info(Path.GetFileName(file) + " was not loaded before FerritePort started: loading it again with the fixes, as "
                     + (ExtensionRescue.RenamedTo(name) ?? name) + " until the next start");
                 Manager.LoadExtension(file);
+            }
+        }
+
+        /// <summary>The name of the assembly in a file, which a renamed file does not have.</summary>
+        /// <param name="file">The extension's file.</param>
+        /// <returns>Its assembly name; the file name without .dll when it cannot be read.</returns>
+        private static string AssemblyNameOf(string file)
+        {
+            try
+            {
+                return System.Reflection.AssemblyName.GetAssemblyName(file).Name;
+            }
+            catch (Exception)
+            {
+                // Not readable: ExtensionRescue says so, and skips it.
+                return Path.GetFileNameWithoutExtension(file);
             }
         }
     }

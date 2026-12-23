@@ -110,7 +110,7 @@ namespace Oxide.Ext.FerritePort
             {
                 PortLog.Info("Downloading Oxide for Ferrite's assemblies into data/FerritePort/oxide: the engines read them,"
                     + " as the converters do. The start waits for it, this happens only once");
-                Download();
+                Download("once the server has started");
             }
 
             LoadPublicizer();
@@ -138,10 +138,17 @@ namespace Oxide.Ext.FerritePort
             }
         }
 
-        /// <summary>Once the server has started: downloads the package again, in the background.</summary>
+        /// <summary>
+        /// Once the server has started: downloads the package again, in the background, and loads
+        /// the publicizer if the download at the start had failed.
+        /// </summary>
         public static void CheckForUpdates()
         {
-            Task.Run(() => Download());
+            Task.Run(() =>
+            {
+                Download();
+                LoadPublicizer();
+            });
         }
 
         /// <summary>
@@ -176,7 +183,8 @@ namespace Oxide.Ext.FerritePort
         /// Downloads the package and extracts its Oxide assemblies into data/FerritePort/oxide,
         /// each written beside its old copy and then moved over it. One at a time; never throws.
         /// </summary>
-        private static void Download()
+        /// <param name="retry">When a failed download is tried again, for the log.</param>
+        private static void Download(string retry = "at the next start")
         {
             if (Interlocked.Exchange(ref _running, 1) == 1)
             {
@@ -258,7 +266,7 @@ namespace Oxide.Ext.FerritePort
                     + (Present
                         ? " The copy in data/FerritePort/oxide is used."
                         : " Until they are there, extensions and plugins go on to Carbon as they are; the download is"
-                          + " tried again at the next start"));
+                          + " tried again " + retry));
             }
             finally
             {

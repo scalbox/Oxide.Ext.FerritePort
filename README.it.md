@@ -97,6 +97,7 @@ Per capire da solo cosa succede, vedi [Controllare il risultato](#controllare-il
     - [Avvio per avvio](#avvio-per-avvio)
     - [Perché funziona così](#perché-funziona-così)
 - [Oxide e Carbon](#oxide-e-carbon)
+  - [La build attuale di Carbon e quelle precedenti](#la-build-attuale-di-carbon-e-quelle-precedenti)
   - [Perché due DLL](#perché-due-dll)
   - [Come sono fatte](#come-sono-fatte)
   - [Dove si installano](#dove-si-installano)
@@ -151,25 +152,18 @@ Ferrite non ha `UnityEngine`. Riproduce l'API di Unity con gli stessi nomi di ti
 così via.
 
 Quando Oxide o Carbon carica un plugin su Ferrite, esegue il correttore ufficiale di Ferrite
-(ModFix):
+(ModFix), che trasforma i nomi di Unity in quelli di Ferrite, allo stesso modo su tutti e due:
 
-- Oxide in **modalità ridotta**, che in pratica aggiunge solo `using Ferrite;` accanto a
-  `using UnityEngine;`;
-- Carbon in **modalità completa**, che corregge di più, ma non tutto.
+| Nel plugin | Dopo ModFix |
+|---|---|
+| `using UnityEngine;` | `using UnityEngine; using Ferrite;` |
+| `UnityEngine.Time.time` | `Ferrite.Time.time` |
+| `using Object = UnityEngine.Object;` | `using Object = Ferrite.Object;` |
 
-Un plugin che ha bisogno di più di quanto fa ModFix non viene compilato sul server. I casi più
-comuni:
+Per molti plugin basta. Un plugin che ha bisogno di altro non viene compilato sul server, oppure
+compila e poi dà errore mentre gira. I casi più comuni, che questa estensione corregge:
 
-- **Nomi di Unity scritti per intero.** Su Ferrite non esistono. La modalità ridotta di Oxide li
-  lascia come sono; su Carbon la modalità completa di ModFix ne corregge di più. Quelli che
-  restano li corregge questa estensione, su tutti e due:
-
-  | Nel plugin | Su Ferrite |
-  |---|---|
-  | `UnityEngine.Time.time` | `Ferrite.Time.time` |
-  | `using Object = UnityEngine.Object;` | `using Object = Ferrite.Object;` |
-
-- **API con un'altra firma su Ferrite.** ModFix non le corregge in nessuna modalità:
+- **API con un'altra firma su Ferrite.** ModFix non le corregge:
 
   | Nel plugin | Su Ferrite |
   |---|---|
@@ -177,9 +171,13 @@ comuni:
   | `FindObjectsOfType(typeof(MyComponent))` | `FindObjectsOfType<MyComponent>()` |
 
 - **ModFix rinuncia al file.** Su alcuni sorgenti si ferma con un errore interno, e il log del
-  server lo dice (`ModFix couldn't check this file, which is compiled as it is` su Oxide,
-  `Ferrite's source fix failed; compiling the file as it is` su Carbon): il plugin viene compilato
-  senza le correzioni di ModFix.
+  server lo dice (`ModFix couldn't check this file, which is compiled as it is`): il plugin viene
+  compilato senza le correzioni di ModFix, quindi anche `UnityEngine.Time.time` resta com'è. La
+  causa più comune è un commento di documentazione con un nome di Unity di tre parti o più, come
+  `/// <see cref="UnityEngine.UI.Image"/>`, oppure con un nome di Unity tra i parametri di un
+  metodo, come `/// <see cref="Paint(UnityEngine.Color)"/>`.
+- **Tipi che Ferrite non ha**, come i form multipart di Unity, `NavMeshObstacle` o
+  `DownloadHandlerScript`.
 - **Assembly di Unity in `// Reference:`.** Oxide e Carbon leggono queste righe prima di qualsiasi
   correttore. Con `// Reference: Unity.Mathematics`, che su Ferrite non esiste, Oxide scarta il
   plugin senza nemmeno compilarlo, e Carbon lo compila senza quel riferimento, quindi con errori.
@@ -191,8 +189,8 @@ stesso problema, ma sono già compilate:
   caricata;
 - su Oxide, anche quando un'estensione si carica, i plugin vengono compilati contro il file
   originale sul disco, quindi vedono ancora i suoi tipi di Unity e non si compilano;
-- su Carbon, le estensioni Oxide passano dal convertitore di Carbon, che lascia alcuni riferimenti
-  a Oxide che su Ferrite non si risolvono;
+- su Carbon, le estensioni Oxide passano dal convertitore di Carbon, che su alcune si ferma, lascia
+  alcuni riferimenti a Oxide che su Ferrite non si risolvono e scarta le librerie che registrano;
 - né Oxide né Carbon hanno un ordine di caricamento tra le estensioni, quindi un'estensione
   caricata prima di questa non riceve le correzioni di FerritePort.
 
@@ -220,35 +218,87 @@ Ogni volta che Oxide o Carbon compila un plugin, il sorgente segue questi passag
    `Carbon compiles the plugin without it`): serve una correzione ai motori o una versione del
    plugin per Ferrite.
 
-   Su Carbon, un plugin che usa `JetBrains.Annotations` senza una riga `// Reference:` riceve qui
-   quell'assembly, che Carbon dà solo ai plugin che lo nominano. Oxide lo dà a tutti.
-2. **Il framework esegue ModFix**: Oxide in modalità ridotta, Carbon in modalità completa. Tutti e
-   due aggiungono `using Ferrite;` accanto a `using UnityEngine;`.
+   `JetBrains.Annotations` (`[UsedImplicitly]`, `[CanBeNull]`, ...) su Unity arrivava con il gioco.
+   Oxide e la build attuale di Carbon lo danno a ogni plugin. Le build precedenti di Carbon lo
+   danno solo ai plugin che lo nominano in una riga `// Reference:`: lì, un plugin che lo usa senza
+   quella riga lo riceve a questo punto.
+2. **Il framework esegue ModFix**, che trasforma i nomi di Unity in quelli di Ferrite e aggiunge
+   `using Ferrite;` accanto a `using UnityEngine;`. Quando ModFix si ferma sul file per un commento
+   di documentazione, come `cref="UnityEngine.UI.Image"`, il log del framework lo dice, e il punto 4
+   fa il lavoro che ModFix non ha potuto fare: corregge il commento (`cref="Ferrite.UI.Image"`), poi
+   esegue di nuovo ModFix.
 3. **La cache.** Se niente è cambiato dall'ultima volta, il risultato salvato passa direttamente al
    punto 6 (vedi [La cache delle correzioni](#la-cache-delle-correzioni)).
 4. **Il correttore compila il plugin contro il server.** Usa gli stessi assembly e le stesse regole
    di Oxide: assembly resi pubblici, stessi simboli (`OXIDE`, `RUST`, `FERRITE`). Su Carbon lo
    compila anche come lo compila Carbon: il simbolo `CARBON`, il suo traduttore delle API di
    Oxide, i suoi assembly resi pubblici. Lavora sugli errori del compilatore: per ogni errore che
-   riconosce guarda il tipo vero di ogni simbolo e corregge la riga. Per esempio:
-   - i nomi di Unity scritti per intero: `UnityEngine.Time.time` diventa `Ferrite.Time.time`;
-   - le API con un'altra firma su Ferrite: `GetTexture(url)`, `FindObjectsOfType(typeof(T))`,
-     `GetComponent("Name")`, `UnityWebRequest.Post` con un dizionario;
+   riconosce guarda il tipo vero di ogni simbolo e corregge la riga:
+
+   | Nel plugin | Nel plugin corretto |
+   |---|---|
+   | `UnityEngine.X` lasciato da ModFix, anche nel `cref` di un commento di documentazione | `Ferrite.X` |
+   | `using UnityEngine.UI;` e gli altri simili, senza quello di Ferrite | `using UnityEngine.UI; using Ferrite.UI;` |
+   | `UnityWebRequestTexture.GetTexture(url)` | `GetTexture(url, false)` |
+   | `UnityWebRequest.Post(url, dictionary)` | `Post` con un `WWWForm` che ha gli stessi campi |
+   | `UnityWebRequest.Post` con un form multipart, `WWWForm` con `AddBinaryData` | `FerriteMultipartForm`, ricostruito nel plugin, che invia gli stessi campi e gli stessi file |
+   | `FindObjectsOfType(typeof(T))` | `FindObjectsOfType<T>()` |
+   | `GetComponent("Name")` | una ricerca per nome tra i componenti dell'oggetto |
+   | `ScriptableObject.CreateInstance("T")` | `CreateInstance(typeof(T))` |
+   | `Random.ColorHSV(...)` con meno di 8 argomenti | tutti gli 8, con i valori predefiniti di Unity |
+   | `Vector3.fwd` | `Vector3.forward` |
+   | `Matrix4x4.LookAt(from, to, up)` | la stessa matrice, costruita con `Matrix4x4.TRS` |
+   | le query di `PhysicsScene`, come `Raycast` | le stesse query di `Physics` |
+   | `body.automaticInertiaTensor = v` | `if (v) body.ResetInertiaTensor()` |
+   | `body.maxLinearVelocity`, `joint.xDrive`, `yDrive`, `zDrive` | componenti ricostruiti nel plugin |
+   | `FileStorage.server.Store(...)` | `StoreByCrc(...)`, dove esiste |
+   | `string.Join(...)`, ambiguo su .NET 11 | la stessa chiamata, con il tipo dell'elenco scritto per esteso |
+   | `out string x`, dove il parametro ha un altro tipo | `out var x` |
+   | un override `protected` di un membro che il server rende pubblico | un override `public` |
+   | `player.userID.Get()`, `EncryptedValue<ulong>`, dove non compilano più | `(ulong)player.userID`, `ulong`: Ferrite non ha più `EncryptedValue` |
+   | un metodo che riceve un `EncryptedValue<T>`, accanto allo stesso metodo che riceve un `T` | commentato, perché i due ora sarebbero uguali: chi lo chiama usa l'altro |
+   | una chiamata che salta un parametro il cui valore predefinito è stato spostato in un overload (vedi [Estensioni](#estensioni)) | la stessa chiamata, con quel valore scritto per esteso |
+
+   Alcuni modi più rari di scriverli restano come errori nel resoconto: `AddBinaryData` su un
+   `WWWForm` che non è creato nello stesso metodo, `maxLinearVelocity` cambiato con `++` o passato
+   come `ref`, `automaticInertiaTensor` o un drive assegnato dentro un'altra espressione.
+
+   Corregge anche ciò che non è un errore del compilatore, e ricostruisce ciò che manca:
+   - `using Ferrite;` va prima di `using UnityEngine;`, sulla stessa riga, dove Oxide lo cerca.
+     Quando è l'unica modifica, il plugin prosegue com'era;
    - le patch Harmony che Harmony 3, la versione inclusa in Ferrite, rifiuta al caricamento anche
      se il compilatore non vede niente di sbagliato: il tipo di `__instance` viene corretto solo se
      il plugin compila ancora, altrimenti il resoconto lo segnala come da controllare;
    - le ricerche per reflection che su Ferrite non trovano niente, perché il membro non è più
-     pubblico: quando il nome del membro è scritto nel codice, i `BindingFlags` sono espliciti e
-     c'è un solo membro che corrisponde; negli altri casi il resoconto lo segnala come da controllare;
+     pubblico: `GetMethod`, `GetField` e `GetProperty` su un `typeof(...)`, con il nome del membro
+     scritto nel codice. Aggiunge `BindingFlags.NonPublic` quando i `BindingFlags` sono espliciti e
+     c'è un solo membro che corrisponde; senza `BindingFlags`, o con più membri o nessuno, il
+     resoconto segnala la riga come da controllare. Le ricerche scritte in altro modo non vengono
+     esaminate;
    - i tipi e i membri che Ferrite non ha (form multipart, `DownloadHandlerScript`,
-     `NavMeshObstacle`, `Rigidbody.maxLinearVelocity`, i drive di `ConfigurableJoint`) e la parte di
-     `System.Drawing` usata dai plugin. Vengono ricostruiti dentro il plugin, in fondo al file, in
-     `FerriteShims<Plugin>`;
+     `NavMeshObstacle`, `Rigidbody.maxLinearVelocity`, i drive di `ConfigurableJoint`) vengono
+     ricostruiti dentro il plugin, in fondo al file, in `FerriteShims<Plugin>`;
+   - lo stesso vale per la parte di `System.Drawing` usata dai plugin (`Bitmap`, `Graphics`,
+     `ImageFormat`, ...), che sta in `System.Drawing.Common`. .NET 11 su Linux non ce l'ha; la
+     build attuale di Carbon la dà ai plugin, ma su Linux quella parte si compila e poi dà errore
+     quando il plugin gira. Accanto a `using System.Drawing;` il correttore scrive che vanno usati i tipi
+     ricostruiti (`using Bitmap = global::FerriteShimsMyPlugin.Bitmap;`). `Color`, `Point`,
+     `Rectangle` e `Size` fanno parte di .NET e restano quelli originali. Il testo (`DrawString`,
+     `Font`) e le linee (`Pen`) non vengono ricostruiti: un plugin che li disegna mantiene i suoi
+     errori;
    - un plugin che usa `JetBrains.Annotations` riceve la riga
-     `// Reference: JetBrains.Annotations`;
-   - su Carbon, anche ciò che solo Carbon rifiuta: un metodo passato dove Carbon vuole una lambda,
-     `Interface.Oxide.PluginLoaded`, `library.GetFunction` (approssimata) e l'attributo
-     `[OnlinePlayers]`.
+     `// Reference: JetBrains.Annotations`.
+
+   Su Carbon corregge anche ciò che solo Carbon rifiuta:
+   - un metodo di Oxide passato come delegato, come `AddToGroup = permission.AddUserGroup;`,
+     diventa una lambda;
+   - `Interface.Oxide.PluginLoaded(p)` diventa `(p != null && p.IsLoaded)`;
+   - `library.GetFunction("Name")` diventa `library.GetType().GetMethod("Name")` (correzione approssimata);
+   - `IsSteamId()`, `userID.Get()`, `EncryptedValue<T>` e l'attributo `[OnlinePlayers]`, solo sulle
+     build precedenti di Carbon: quella attuale li ha, e il plugin li mantiene come sono (vedi
+     [La build attuale di Carbon e quelle precedenti](#la-build-attuale-di-carbon-e-quelle-precedenti));
+   - `Get()` su un altro valore che il gioco non protegge più, come `serverEntities.entityList.Get()`,
+     viene tolto dove Carbon non ce l'ha: resta il valore che `Get()` restituiva.
 
    I plugin indicati nelle righe `// Requires:` vengono cercati nella cartella dei plugin, anche
    quelli richiesti a loro volta, e corretti insieme al plugin, solo per il controllo, come fa il
@@ -260,9 +310,10 @@ Ogni volta che Oxide o Carbon compila un plugin, il sorgente segue questi passag
 5. **Il controllo delle righe.** Le righe originali devono restare ai loro numeri, così gli errori
    che il framework segnala puntano ancora alla riga giusta. Ogni correzione resta sulla riga che
    corregge. Dopo l'ultima riga dell'originale vengono aggiunti solo i tipi ricostruiti, la riga
-   `// Reference: JetBrains.Annotations` quando serve e, su Carbon, la parte per l'attributo
-   `[OnlinePlayers]`. Se c'è una correzione che sposterebbe una riga, vengono scartate tutte e il
-   plugin viene compilato come l'ha lasciato ModFix.
+   `// Reference: JetBrains.Annotations` quando l'intestazione non ha una riga vuota per ospitarla e,
+   sulle build precedenti di Carbon, la parte per l'attributo `[OnlinePlayers]`. Se c'è una
+   correzione che sposterebbe una riga, vengono scartate tutte e il plugin viene compilato come
+   l'ha lasciato ModFix.
 6. **Il framework compila il risultato.** La copia corretta e il suo resoconto vanno in
    `fixed/plugins/`.
 
@@ -282,49 +333,93 @@ A ogni avvio del server, ogni estensione segue questi passaggi:
 2. **La cache.** Se niente è cambiato dall'ultima volta, il risultato salvato salta il punto 3.
 3. **Il convertitore riscrive la DLL** con Mono.Cecil, sempre in memoria:
    - porta al primo livello i tipi che un offuscatore ha annidato dentro `<Module>`: Mono li
-     accetta, .NET 11 rifiuta tutto il file;
+     accetta, .NET 11 rifiuta tutto il file. I membri privati di `<Module>` diventano `internal`,
+     così quei tipi possono ancora raggiungerli;
    - reindirizza ogni riferimento a un tipo di Unity verso il tipo di Ferrite equivalente. Una
      classe di Unity senza gemello diventa `System.Object`, e le chiamate, i campi e i costruttori
      che la usano diventano vuoti: restituiscono un valore vuoto (`null`, zero). Il resto
      dell'estensione funziona, quelle funzioni no, e il codice che usa quel valore vuoto può dare
-     errore. A differenza dei plugin, nelle estensioni non vengono ricostruiti tipi: i
-     convertitori fanno lo stesso;
+     errore;
+   - ricostruisce dentro l'estensione i form multipart di Unity, che Ferrite non ha:
+     `IMultipartFormSection`, `MultipartFormDataSection`, `MultipartFormFileSection` e i metodi di
+     `UnityWebRequest` che li ricevono, con lo stesso corpo della richiesta di Unity.
+     Un'estensione che li usa per inviare messaggi o file a un webhook Discord continua a farlo.
+     Sono gli unici tipi ricostruiti nelle estensioni: una che usa `WWWForm.AddBinaryData` non si
+     può correggere;
    - sposta i tipi della libreria .NET che su .NET 11 stanno in un altro assembly;
+   - chiama gli operatori di conversione, come quelli di `float2` e `float3`, sul tipo che li
+     dichiara in Ferrite, e corregge i tipi di Unity citati negli attributi;
+   - toglie dalle impostazioni JSON i convertitori che ha solo Oxide per Unity, come
+     `HashSetConverter`: il Newtonsoft di Ferrite gestisce quei tipi da sé;
+   - allinea le versioni dei riferimenti a Oxide e al gioco a quelle del server;
+   - segue i cambi del gioco: `EncryptedValue<T>` non esiste più, e `userID` viene letto come
+     l'`ulong` che è; le proprietà diventate campi, come `BasePlayer.eyes` e
+     `BaseNetworkable.prefabID`, vengono lette e scritte come campi. Solo quando il server non ha
+     più il membro vecchio;
    - aggiunge `IgnoresAccessChecksTo` per ogni assembly di cui l'estensione usa tipi o membri non
-     pubblici: era compilata contro assembly resi pubblici, come Assembly-CSharp, e .NET 11 fa
+     pubblici: è stata compilata contro assembly resi pubblici, come Assembly-CSharp, e .NET 11 fa
      rispettare le regole di accesso;
+   - evita ciò che Carbon rifiuta o scarta. Queste correzioni vengono fatte anche su Oxide, dove non
+     cambiano niente, così il risultato è lo stesso file del convertitore:
+     - gli override dei membri protetti del gioco diventano pubblici, perché Carbon rende pubblici
+       quei membri (`Derived method ... cannot reduce access`);
+     - i valori predefiniti degli enum di .NET, come
+       `StringComparison comparison = StringComparison.OrdinalIgnoreCase`, passano a un overload che
+       usa lo stesso valore (`Failed to resolve System.StringComparison`);
+     - `AddCovalenceCommand` e `AddUniversalCommand` vengono chiamati su `CSPlugin`, dove li trovano
+       tutti e due i framework (`Method not found: ... Plugin.AddCovalenceCommand`);
+     - le voci di override esplicite che nominano `HandleAddedToManager` o
+       `HandleRemovedFromManager`, che Carbon ha solo in `RustPlugin`, vengono tolte
+       (`Method not found: ... CSPlugin.HandleAddedToManager`): il metodo fa comunque l'override per
+       nome;
+     - i gestori vengono aggiunti agli eventi di Oxide, come `Plugin.OnRemovedFromManager`, con un
+       metodo di supporto che non nomina il tipo dell'evento, che Carbon non riesce a caricare
+       (``Could not load type 'Oxide.Core.Event`2'``);
+     - le librerie vengono registrate (`ExtensionManager.RegisterLibrary`) con un metodo di
+       supporto: su Oxide chiama `RegisterLibrary`; su Carbon, che scarta quelle chiamate, mette la
+       libreria dove `GetLibrary` la cerca;
    - controlla che ogni riferimento rimasto si risolva su Ferrite, Oxide (su Carbon gli
      [assembly di Oxide per Ferrite](#gli-assembly-di-oxide-per-ferrite-su-carbon)), le altre
      estensioni, .NET 11 e, su Carbon, gli assembly di Carbon. Se qualcosa non si risolve, o un
      tipo di Unity non si può reindirizzare (una struct senza gemello, un tipo usato come classe
-     base o interfaccia, più gemelli possibili), la DLL non viene cambiata e passa a ModFix così
-     com'è; il resoconto dice perché.
+     base o interfaccia, più gemelli possibili, un gemello di un altro genere, un metodo che manca
+     passato come delegato), la DLL non viene cambiata e passa a ModFix così com'è; il resoconto
+     dice perché.
 
    Per sapere cos'era ogni tipo di Unity servono le DLL di Unity (vedi
    [Le DLL di Unity per le estensioni](#le-dll-di-unity-per-le-estensioni)).
 4. **Su Carbon, la conversione di Carbon.** Carbon converte le estensioni Oxide con un convertitore
-   suo. Prima di quella conversione FerritePort registra in Carbon le librerie che l'estensione
-   registra con `RegisterLibrary`, che Carbon scarterebbe: i plugin che le usano le trovano. Dopo,
-   completa la conversione dove Carbon lascia riferimenti che su Ferrite non si risolvono:
-   - i tipi scritti negli attributi, che puntano ancora a `Oxide.References`;
-   - i tipi annidati che conservano il namespace di Oxide;
+   suo. Dopo, FerritePort la completa dove Carbon lascia riferimenti che su Ferrite non si
+   risolvono:
+   - i tipi scritti negli attributi, come gli argomenti con nome di
+     `[JsonProperty(NullValueHandling = ...)]`, che puntano ancora a `Oxide.References`;
+   - i tipi annidati che conservano il namespace di Oxide, come i tipi degli eventi di Oxide usati
+     per qualcosa di diverso dall'aggiunta di un gestore;
    - i campi usati attraverso la classe che li eredita, come `lang` di `RustPlugin`.
+
+   Quando Carbon non trova un assembly di .NET mentre riscrive un'estensione
+   (`Failed to resolve System.StringComparison`), FerritePort gli dà quello della cartella di .NET.
+
+   Un'estensione che il punto 3 non ha potuto correggere riceve lo stesso le sue librerie: prima
+   della conversione di Carbon, FerritePort fa puntare le sue chiamate a `RegisterLibrary` a un
+   proprio metodo, in memoria, che le registra in Carbon.
 
    Il log dice cosa è stato completato per ogni estensione. Su Carbon non serve
    `Oxide.Ext.CarbonAliases`: Carbon ha già quei tipi, e con quell'estensione ci sarebbero due
    volte (errore CS0433).
 
-   Queste correzioni le fa solo questa estensione, sul server, dopo la conversione di Carbon. Gli
-   script di rust-ferrite-port non possono farle: lavorano prima che Carbon converta l'estensione,
-   e il file che scrivono deve funzionare anche su Oxide. Quindi, se converti un'estensione a mano
-   con lo script:
+   Solo questa estensione completa la conversione di Carbon, sul server. Gli script di
+   rust-ferrite-port non possono: lavorano prima che Carbon converta l'estensione, e il file che
+   scrivono deve funzionare anche su Oxide. Tutto ciò che sta nel punto 3, librerie e gestori degli
+   eventi compresi, è invece già nel file convertito. Quindi, se converti un'estensione a mano con
+   lo script:
 
    - su Oxide funziona;
-   - su Carbon, se l'estensione ha uno di questi casi, dà gli errori della tabella
-     [Errori frequenti sul server](#errori-frequenti-sul-server)
-     (``Could not load type 'Oxide.Core.Event`2'``, `Field not found: ... lang`,
-     `'NullValueHandling' property specified was not found`, librerie che i plugin non trovano), a
-     meno che sul server ci sia anche questa estensione.
+   - funziona anche su Carbon, a meno che l'estensione non rientri in uno dei tre casi qui sopra. In
+     quel caso dà gli errori della tabella [Errori frequenti sul server](#errori-frequenti-sul-server)
+     (`'NullValueHandling' property specified was not found`,
+     ``Could not load type 'Oxide.Core.Event`2'``, `Field not found: ... lang`), a meno che sul
+     server ci sia anche questa estensione.
 
    I plugin convertiti a mano invece vanno bene su tutti e due: lo script li controlla anche come
    li compila Carbon.
@@ -335,9 +430,9 @@ A ogni avvio del server, ogni estensione segue questi passaggi:
 6. **Su Oxide, il nome provvisorio, se serve.** Solo al primo avvio, per le estensioni da recuperare
    (vedi [I nomi provvisori su Oxide](#i-nomi-provvisori-su-oxide)).
 7. **Il framework carica l'estensione.** La copia corretta dai motori e il resoconto vanno in
-   `fixed/extensions/`: su Oxide è quella passata a ModFix, su Carbon quella passata al
-   convertitore di Carbon, prima che le chiamate a `RegisterLibrary` vengano reindirizzate, cosa
-   che avviene solo in memoria. Su Oxide quella caricata va anche in `loaded/`.
+   `fixed/extensions/`: su Oxide passa direttamente a ModFix, su Carbon prima al convertitore di
+   Carbon e poi a ModFix. Ciò che viene completato dopo la conversione di Carbon resta solo in
+   memoria. Su Oxide quella caricata va anche in `loaded/`.
 
 #### Il compilatore e le copie caricate
 
@@ -434,7 +529,8 @@ correzioni. Non serve nessun riavvio:
     codice può aver già agito sul server;
   - un'estensione che non si riesce nemmeno a leggere.
 
-  Il log lo dice per ognuna.
+  Il log lo dice per ognuna. Carbon non distingue un'estensione che ha dato errore all'avvio da
+  una che si è caricata, quindi lì la prima ha la stessa riga di quelle che si sono caricate.
 - Su Carbon, quando tutti i plugin sono caricati, quelli che non si erano compilati prima che
   FerritePort partisse vengono compilati di nuovo, corretti.
 
@@ -442,9 +538,9 @@ correzioni. Non serve nessun riavvio:
 
 | Situazione | Cosa fa l'utente | Risultato |
 |---|---|---|
-| Prima installazione | mette la DLL in `oxide/extensions` o `carbon/extensions` e avvia | tutto funziona subito, senza riavvio |
+| Prima installazione | mette la DLL in `oxide/extensions` o `carbon/extensions` e avvia | funziona subito, senza riavvio, tranne le poche estensioni elencate sopra, corrette dall'avvio successivo |
 | Avvii successivi | niente | FerritePort parte per prima |
-| Aggiornamento di FerritePort | mette la nuova DLL nella stessa cartella | su Oxide, stesso giro del primo avvio: recupero, poi la copia nella cartella di Oxide viene sostituita. Su Carbon la nuova versione sostituisce quella in `carbon/managed/packages` e gira dall'avvio successivo; fino ad allora gira quella di prima |
+| Aggiornamento di FerritePort | mette la nuova DLL nella stessa cartella | su Oxide, stesso giro del primo avvio: recupero, poi la copia nella cartella di Oxide viene sostituita. Su Carbon servono due avvii: il primo sostituisce la DLL in `carbon/managed/packages` (il log scrive `Updated ...`) mentre gira ancora la versione di prima, il secondo fa girare quella nuova |
 | Un aggiornamento del framework toglie la DLL installata | rimette la DLL nella cartella delle estensioni | stesso giro del primo avvio, senza riavvio |
 
 Su Windows l'ordine è alfabetico, quindi al primo avvio la DLL viene dopo le estensioni che
@@ -477,10 +573,10 @@ in più. Dal secondo avvio le correzioni tornano quelle di sempre.
 
 | Avvio | Cosa succede |
 |---|---|
-| **Primo** (la DLL è nella cartella delle estensioni) | Alcune estensioni si caricano prima di FerritePort, senza le sue correzioni. Quelle che falliscono vengono ricaricate subito, corrette (su Oxide con il nome provvisorio `FerritePort.Oxide.Ext.MyExtension`). Quelle che si caricano girano come le ha lasciate il framework. FerritePort si installa. I plugin vengono corretti tutti. |
+| **Primo** (la DLL è nella cartella delle estensioni) | Alcune estensioni si caricano prima di FerritePort, senza le sue correzioni. Quelle che falliscono vengono ricaricate subito, corrette (su Oxide con il nome provvisorio `FerritePort.Oxide.Ext.MyExtension`). Quelle che si caricano girano come le ha lasciate il framework. FerritePort si installa. I plugin vengono corretti; su Carbon, quelli che si erano già compilati prima che FerritePort partisse vengono corretti dal secondo avvio. |
 | **Secondo** | FerritePort si carica per prima. Tutte le estensioni vengono corrette e si caricano con il loro nome. I plugin vengono corretti un'altra volta, perché le estensioni contro cui compilano sono cambiate. Su Oxide, in `loaded/` i nomi provvisori spariscono. |
 | **Dal terzo** | Se niente è cambiato, estensioni e plugin arrivano dalla cache. |
-| **Aggiornamento di FerritePort** (nuova DLL nella cartella delle estensioni) | Su Oxide, come un primo avvio: la copia in `oxide/extensions` si carica tardi, quindi tornano il recupero con il nome provvisorio e le estensioni che girano senza le correzioni. Su Carbon gira la versione di prima fino al riavvio. Poi tutto viene corretto di nuovo, perché la versione è cambiata, e dal riavvio successivo tutto torna come al secondo avvio. |
+| **Aggiornamento di FerritePort** (nuova DLL nella cartella delle estensioni) | Su Oxide, come un primo avvio: la copia in `oxide/extensions` si carica tardi, quindi tornano il recupero con il nome provvisorio e le estensioni che girano senza le correzioni. Tutto viene corretto di nuovo, perché la versione è cambiata, e dall'avvio successivo tutto torna come al secondo avvio. Su Carbon l'avvio dopo la copia installa soltanto la nuova versione, e gira ancora quella di prima: avvia il server un'altra volta, e la nuova versione gira e corregge tutto di nuovo. |
 | **Estensione nuova aggiunta** | Si carica dopo FerritePort e viene corretta subito. Anche le altre estensioni e i plugin vengono corretti di nuovo, perché dipendono dalle estensioni presenti. |
 
 #### Perché funziona così
@@ -539,6 +635,35 @@ in `carbon/` su Carbon, con la configurazione in `carbon/configs`. Gli esempi di
 vengono da Oxide: su Carbon sono uguali, con `carbon/`, `configs/` e `Carbon` al posto di
 `oxide/`, `config/` e `Oxide`.
 
+Anche ModFix, il correttore ufficiale di Ferrite, funziona allo stesso modo su tutti e due. Oxide e
+Carbon lo eseguono su ogni plugin e su ogni estensione, e fa le stesse correzioni: nessuno dei due
+lo limita. Quindi ciò che ModFix non corregge è lo stesso su entrambi, e FerritePort lo corregge
+allo stesso modo.
+
+### La build attuale di Carbon e quelle precedenti
+
+La build attuale di Carbon per Ferrite è la release `edge_ferrite_build`. Quelle precedenti
+venivano dalla release `ferrite_new_engine_build`, che non esiste più: ne ha ancora una solo un
+server mai aggiornato. Carbon ora fornisce da sé alcune cose che prima mancavano. FerritePort
+guarda il Carbon che trova sul server, quindi corregge solo quello che serve a quella build:
+
+| Nel plugin | Build precedenti di Carbon | Build attuale di Carbon |
+|---|---|---|
+| `IsSteamId()` | non compila: sostituito con una copia ricostruita nel plugin | funziona: resta com'è |
+| `userID.Get()`, `EncryptedValue<T>` | mancano: vengono tolti | ci sono: restano come sono |
+| `[OnlinePlayers]` | manca: vengono aggiunti l'attributo e gli hook che riempiono il campo | c'è, e Carbon riempie il campo da sé: resta com'è |
+| `JetBrains.Annotations` | solo per i plugin che lo nominano: aggiunto a quelli che lo usano | passato a ogni plugin: la riga `// Reference:` viene aggiunta lo stesso, e non cambia niente |
+| `Bitmap`, `Graphics`, ... di `System.Drawing` | mancano: ricostruiti nel plugin | ci sono, ma su Linux compilano e poi danno errore quando il plugin gira: ricostruiti lo stesso |
+
+Dopo un aggiornamento di Carbon non c'è niente da fare per i plugin: ognuno viene corretto di
+nuovo dall'originale (vedi [Quando la cache vale](#quando-la-cache-vale)).
+
+> **La build attuale di Carbon richiede FerritePort v1.2.0 o successiva.** Carbon ha cambiato il
+> metodo che esegue ModFix sui plugin, e FerritePort v1.1.1 e precedenti non lo trovano più: il log
+> dice `This Carbon has no FerriteCompilation.Fix: plugins are not fixed`. Dopo aver copiato la
+> nuova DLL, avvia il server due volte: al primo avvio gira ancora la versione vecchia, che scrive
+> quella riga un'ultima volta; dal secondo la versione nuova corregge i plugin.
+
 ### Perché due DLL
 
 Una DLL sola, per tutti e due i framework, non può funzionare:
@@ -549,15 +674,16 @@ Una DLL sola, per tutti e due i framework, non può funzionare:
 - **Il punto in cui FerritePort si aggancia è diverso.** Su Oxide è un'estensione Oxide, e lavora
   dentro il caricatore di Oxide: le estensioni prima di ModFix, i plugin dopo ModFix, il
   compilatore che legge le copie caricate. Su Carbon è un pacchetto e un'estensione di Carbon, e
-  lavora dentro il caricatore di Carbon: le estensioni prima e dopo il suo convertitore, i plugin
-  dopo ModFix e prima della compilazione.
+  lavora dentro il caricatore di Carbon: le estensioni prima e dopo il suo convertitore, e prima di
+  ModFix, i plugin dopo ModFix e prima della compilazione.
 - **Su Carbon, una DLL che cita gli assembly di Oxide viene presa per un'estensione Oxide** e
   passa dal convertitore di Carbon. Per questo `Carbon.Ext.FerritePort.dll` non cita nessun
   assembly di Oxide: quelli che servono ai motori li scarica a parte e li usa solo come
   riferimento (vedi
   [Gli assembly di Oxide per Ferrite su Carbon](#gli-assembly-di-oxide-per-ferrite-su-carbon)).
 - **Oxide carica da `oxide/extensions` solo i file che si chiamano `Oxide.*.dll`.** Il nome
-  `Carbon.Ext.FerritePort.dll` resta fuori da Oxide, e dice a colpo d'occhio a quale framework va.
+  `Carbon.Ext.FerritePort.dll` resta fuori da Oxide, e dice a colpo d'occhio a quale framework
+  è destinata.
 
 Le due DLL quindi non sono intercambiabili: usa quella del framework installato. Su un server
 Oxide, `Carbon.Ext.FerritePort.dll` viene ignorata; su un server Carbon,
@@ -593,9 +719,9 @@ estensioni" che Oxide indica: su Unity era quella giusta, su Oxide per Ferrite �
 Oxide. Al riavvio Oxide troverebbe due copie della stessa estensione e ne rifiuterebbe una,
 insieme ai plugin che ne hanno bisogno. Per questo FerritePort sposta in `oxide/extensions` ogni
 `Oxide.Ext.*.dll` che trova nella cartella di Oxide, al posto della copia che c'era, all'avvio e
-ogni 30 secondi, e lo scrive nel log. Se l'estensione è già caricata, un avviso in console chiede
-di riavviare il server: fino al riavvio resta in uso la copia caricata. Su Carbon quella cartella
-è `carbon/extensions`, e il problema non c'è.
+ogni 30 secondi, e lo scrive nel log. Se è una nuova versione arrivata mentre il server gira, un
+avviso in console chiede di riavviarlo: fino al riavvio resta in uso la copia caricata. Su
+Carbon quella cartella è `carbon/extensions`, e il problema non c'è.
 
 Come succede, avvio per avvio, è in [Ordine di caricamento](#ordine-di-caricamento).
 
@@ -603,7 +729,9 @@ Come succede, avvio per avvio, è in [Ordine di caricamento](#ordine-di-caricame
 
 - Un server dedicato di Rust su Ferrite (il branch `new-engine`), Windows o Linux.
 - Oxide per Ferrite o Carbon per Ferrite installato sul server, con la DLL di FerritePort per quel
-  framework.
+  framework. Tieni aggiornato il framework: per Carbon, la build attuale è la release
+  `edge_ferrite_build` (vedi
+  [La build attuale di Carbon e quelle precedenti](#la-build-attuale-di-carbon-e-quelle-precedenti)).
 - Per le estensioni che usano tipi di Unity: le DLL di Unity, che l'estensione scarica da sola,
   vedi [Le DLL di Unity per le estensioni](#le-dll-di-unity-per-le-estensioni).
 
@@ -626,15 +754,16 @@ motori.
 
 ### Cosa vedi al primo avvio
 
-Il primo avvio dura un po' di più: l'estensione scarica le DLL di Unity, se un'estensione le usa,
-e su Carbon gli [assembly di Oxide per Ferrite](#gli-assembly-di-oxide-per-ferrite-su-carbon). Gli
-avvii successivi non ne hanno bisogno.
+Il primo avvio dura un po' di più: aspetta il download delle DLL di Unity, se un'estensione usa
+tipi di Unity (altrimenti vengono scaricate in background), e su Carbon quello degli
+[assembly di Oxide per Ferrite](#gli-assembly-di-oxide-per-ferrite-su-carbon). Gli avvii successivi
+non ne hanno bisogno.
 
 Nel log, in ordine:
 
 1. la versione:
    ```
-   [FerritePort] Version 1.1.1, engines of rust-ferrite-port v1.2.4
+   [FerritePort] Version 1.2.0, engines of rust-ferrite-port v1.2.6
    ```
 2. i download, se servono: su Carbon `Downloading Oxide for Ferrite's assemblies into
    data/FerritePort/oxide ...`, poi `Downloading the Unity assemblies from Steam ...`;
@@ -686,8 +815,9 @@ L'estensione scrive solo in tre posti, tutti con il suo nome:
 | `oxide/logs/FerritePort/` | `carbon/logs/FerritePort/` | i log |
 | `oxide/data/FerritePort/` | `carbon/data/FerritePort/` | lo stato, le copie corrette, la cache, le DLL di Unity, DepotDownloader; su Carbon gli assembly di Oxide per Ferrite; su Oxide le copie caricate; file di lavoro |
 
-Non registra permessi né file di lingua nel framework, e non tocca nient'altro. Se vuoi tenere le
-copie corrette come riferimento, per esempio per portare un plugin a mano, copia prima
+Non registra permessi né file di lingua nel framework. Fuori da quelle cartelle sposta solo la
+propria DLL e, su Oxide, le estensioni che si sono aggiornate da sole nella cartella di Oxide. Se
+vuoi tenere le copie corrette come riferimento, per esempio per portare un plugin a mano, copia prima
 `data/FerritePort/fixed/` da un'altra parte.
 
 Su Linux, dalla cartella del server:
@@ -736,9 +866,9 @@ Per reindirizzare un'estensione, il motore deve sapere cos'era ogni tipo di Unit
 classe, una struct, un enum, con quali membri. Ferrite non ha le DLL di Unity, quindi l'estensione
 se le procura, come fanno i convertitori di rust-ferrite-port.
 
-Servono solo alle estensioni che usano tipi di Unity, quelle con riferimenti a `UnityEngine.*` o
-`Unity.*`. I plugin non ne hanno mai bisogno, e nemmeno le estensioni che non usano tipi di Unity:
-vengono corretti lo stesso.
+Servono alle estensioni che usano tipi di Unity, con riferimenti a `UnityEngine.*` o `Unity.*`, e
+a quelle che usano un tipo che ha solo Oxide per Unity, come `HashSetConverter`. Le altre
+estensioni vengono corrette lo stesso, e i plugin non ne hanno mai bisogno.
 
 ### Download automatico
 
@@ -751,21 +881,22 @@ vengono corretti lo stesso.
 
 Vanno in `data/FerritePort/unity`. DepotDownloader viene scaricato una volta sola, dalla sua
 release su GitHub, in `data/FerritePort/tools`, e verificato con l'hash che GitHub pubblica; se
-GitHub non ne pubblica uno, il log lo dice e DepotDownloader viene usato senza verifica.
+GitHub non ne pubblica uno, il log lo dice e DepotDownloader viene usato senza verifica. Per averne
+uno più recente, cancella `data/FerritePort/tools`.
 
 | Situazione | Cosa succede |
 |---|---|
-| Mancano, e un'estensione usa tipi di Unity | scaricate subito: l'avvio aspetta, solo questa volta, e il log dice perché; DepotDownloader ha al massimo 15 minuti, oltre i quali il download conta come fallito |
-| Mancano, e nessuna estensione le usa | scaricate in background, pronte per dopo |
+| Mancano, e un'estensione ha riferimenti a `UnityEngine.*` o `Unity.*` | scaricate subito: l'avvio aspetta, solo questa volta, e il log dice perché; DepotDownloader ha al massimo 15 minuti, oltre i quali il download conta come fallito |
+| Mancano, e nessuna estensione ha quei riferimenti | scaricate in background, pronte per dopo; un'estensione a cui serve solo un tipo di Oxide per Unity viene corretta dall'avvio successivo |
 | Presenti | dopo l'avvio, un controllo in background scarica solo i file cambiati su Steam: su Oxide quando tutte le estensioni sono caricate, su Carbon quando il server è partito |
 | Cancellate mentre il server gira | riscaricate in background |
-| Download fallito (niente rete, Steam non disponibile) | un avviso; le estensioni che ne hanno bisogno passano a ModFix così come sono; nuovo tentativo al prossimo avvio |
+| Download fallito (niente rete, Steam non disponibile) | un avviso; se le DLL ci sono già, vengono usate quelle; se non ci sono, le estensioni che ne hanno bisogno passano a ModFix così come sono; nuovo tentativo al prossimo avvio, che completa anche un aggiornamento rimasto a metà |
 
 In background DepotDownloader ha al massimo 60 minuti.
 
 Quando cambiano, la [cache delle correzioni](#la-cache-delle-correzioni) se ne accorge e tutte le
-estensioni vengono corrette di nuovo al loro prossimo caricamento. Per quelle che non usano tipi di
-Unity il risultato non cambia. Le DLL di Unity non fanno parte della release: appartengono a Unity
+estensioni vengono corrette di nuovo al loro prossimo caricamento. Per quelle che non ne hanno
+bisogno il risultato non cambia. Le DLL di Unity non fanno parte della release: appartengono a Unity
 e Facepunch, e ogni server le scarica da Steam per conto suo.
 
 ### Aggiungerle a mano
@@ -814,7 +945,9 @@ Servono solo come riferimento: Oxide non viene installato né caricato, a parte 
 che gira isolato dal resto del server. Lo stato ha una riga `Oxide for Ferrite's assemblies:`. Se
 il download fallisce e non ci sono ancora, i plugin passano a Carbon così come sono, e le
 estensioni che usano tipi di Oxide non si possono correggere e passano così come sono. Il download
-viene ritentato quando il server è partito, e all'avvio successivo.
+viene ritentato quando il server è partito: se riesce, i plugin caricati da quel momento vengono
+corretti, gli altri al loro prossimo caricamento. Altrimenti viene ritentato all'avvio successivo.
+Questo download non si può disattivare: senza, su Carbon nessun plugin si può correggere.
 
 **A cosa serve il publicizer.** I plugin usano spesso membri del gioco che non sono pubblici: campi
 e metodi `private` o `internal` di Assembly-CSharp. Oxide li compila contro copie degli assembly
@@ -933,7 +1066,7 @@ nome:
 | `data/FerritePort/status.txt` | Cosa è successo a ogni file, vedi [Lo stato](#lo-stato) |
 | `data/FerritePort/fixed/plugins/MyPlugin.cs` | Il plugin come è stato compilato, dopo tutte le correzioni |
 | `data/FerritePort/fixed/plugins/MyPlugin.cs.txt` | Il resoconto, vedi [I resoconti](#i-resoconti) |
-| `data/FerritePort/fixed/extensions/Oxide.Ext.MyExtension.dll` | L'estensione dopo le correzioni dei motori: su Oxide quella passata a ModFix, su Carbon quella passata al convertitore di Carbon, prima che le chiamate a `RegisterLibrary` vengano reindirizzate in memoria |
+| `data/FerritePort/fixed/extensions/Oxide.Ext.MyExtension.dll` | L'estensione dopo le correzioni dei motori: su Oxide passa direttamente a ModFix, su Carbon prima al convertitore di Carbon e poi a ModFix |
 | `data/FerritePort/fixed/extensions/Oxide.Ext.MyExtension.dll.txt` | Il resoconto, vedi [I resoconti](#i-resoconti) |
 | `data/FerritePort/loaded/Oxide.Ext.MyExtension.dll` | Solo Oxide: l'estensione come Oxide l'ha caricata, dopo ModFix; i plugin compilano contro di essa |
 | `data/FerritePort/oxide/` | Solo Carbon: gli assembly di Oxide per Ferrite, vedi [Gli assembly di Oxide per Ferrite su Carbon](#gli-assembly-di-oxide-per-ferrite-su-carbon) |
@@ -944,7 +1077,10 @@ nome:
 
 In `fixed/` la copia c'è solo quando il file è stato cambiato. Quando non lo è stato (nessuna
 correzione, correzioni scartate, estensione che non si può correggere) c'è solo il resoconto, se
-ha qualcosa da dire; una copia e un resoconto rimasti da prima vengono cancellati.
+ha qualcosa da dire; una copia e un resoconto rimasti da prima vengono cancellati. Se è il
+correttore stesso a fermarsi con un errore, il file prosegue così com'è, e lo dicono il log
+(`Could not fix MyPlugin.cs, it is compiled as it is`) e lo stato: in quel caso non c'è un
+resoconto nuovo, e quello in `fixed/` può essere vecchio.
 
 Gli admin trovano le opzioni accanto a quelle dei plugin, e il log accanto a quello del framework.
 Un wipe che svuota `data` toglie solo ciò che l'estensione rifà da sola, mentre la configurazione,
@@ -952,7 +1088,8 @@ con le sue liste di esclusione, resta.
 
 Gli originali nella cartella dei plugin e in quella delle estensioni non vengono mai modificati. I
 file in `fixed/` e `loaded/` non sono copie di sicurezza degli originali: sono le versioni
-corrette che il server usa davvero. L'unico file che l'estensione sposta è il suo, vedi
+corrette che il server usa davvero. Gli unici file che l'estensione sposta sono il suo e, su
+Oxide, le estensioni che si sono aggiornate da sole nella cartella di Oxide, vedi
 [Ordine di caricamento](#ordine-di-caricamento).
 
 Nel log, un file corretto senza niente da controllare è una riga informativa; un file con
@@ -978,9 +1115,10 @@ mano mentre il server gira. Ogni riparazione della configurazione, di `data/Ferr
 | `fixed/`, `cache/` | ricreate al prossimo caricamento di ogni file; i file già caricati continuano a funzionare. Su Carbon le copie delle estensioni vengono riscritte dalla memoria appena un plugin ne ha bisogno |
 | `loaded/` (Oxide) | riscritta quando il compilatore ne ha bisogno |
 | `temp/` | ricreata quando serve |
-| la DLL installata (nella cartella di Oxide o in `carbon/managed/packages`) | rimettila nella cartella delle estensioni: al prossimo avvio si risposta da sola |
+| la DLL installata (nella cartella di Oxide o in `carbon/managed/packages`) | rimettila nella cartella delle estensioni: al prossimo avvio si sposta di nuovo da sola |
 
-Un download fallito non viene ritentato ogni 30 secondi: aspetta il prossimo avvio.
+Un download fallito non viene ritentato ogni 30 secondi: aspetta il prossimo avvio. Su Carbon,
+quello degli assembly di Oxide per Ferrite viene ritentato anche quando il server è partito.
 
 ## Configurazione
 
@@ -998,15 +1136,18 @@ con le stesse opzioni. Viene scritto con i valori predefiniti al primo avvio:
 
 | Opzione | Predefinito | Significato |
 |---|---|---|
-| `DownloadUnityAssemblies` | `true` | `true`: scarica le DLL di Unity da Steam e le tiene aggiornate. `false`: non scarica niente; le fornisci tu, vedi [Aggiungerle a mano](#aggiungerle-a-mano), oppure le estensioni che ne hanno bisogno passano a ModFix così come sono |
+| `DownloadUnityAssemblies` | `true` | `true`: scarica le DLL di Unity da Steam e le tiene aggiornate. `false`: non le scarica; le fornisci tu, vedi [Aggiungerle a mano](#aggiungerle-a-mano), oppure le estensioni che ne hanno bisogno passano a ModFix così come sono |
 | `LogDays` | `7` | Giorni di log tenuti in `logs/FerritePort`; i più vecchi vengono cancellati a ogni avvio. `0` li tiene tutti |
 | `IgnoredPlugins` | `[]` | I plugin che l'estensione lascia stare, per nome: `"MyPlugin"` o `"MyPlugin.cs"` |
 | `IgnoredExtensions` | `[]` | Le estensioni che l'estensione lascia stare, per nome: `"Oxide.Ext.MyExtension"` o `"Oxide.Ext.MyExtension.dll"`; su Carbon qualsiasi DLL di `carbon/extensions`, con il suo nome |
 
 Un plugin o un'estensione nelle liste di esclusione non viene considerato affatto: nessuna
 correzione, nessuna cache, nessuno stato. Il framework e ModFix lo caricano come farebbero senza
-questa estensione. Servono per i file che i loro autori hanno già portato su Ferrite, o per
-confrontare un file con e senza le correzioni.
+questa estensione. L'unica eccezione è su Oxide: un'estensione esclusa che si trova nella cartella
+di Oxide viene comunque spostata in `oxide/extensions` (vedi
+[Dove si installano](#dove-si-installano)), perché due copie andrebbero in conflitto lo stesso. Le
+liste servono per i file che i loro autori hanno già portato su Ferrite, o per confrontare un file
+con e senza le correzioni.
 
 Quando le liste di esclusione non sono vuote, a ogni avvio il log le elenca:
 `Left alone, as config/FerritePort.json says: ...`.
@@ -1029,7 +1170,7 @@ Il file viene riletto ogni volta che cambia, senza riavviare:
 |---|---|
 | `IgnoredPlugins` | al prossimo caricamento del plugin (`oxide.reload MyPlugin` su Oxide, `c.reload MyPlugin` su Carbon) |
 | `IgnoredExtensions` | al prossimo riavvio: le estensioni si caricano solo all'avvio |
-| `DownloadUnityAssemblies` | al prossimo riavvio per il download all'avvio; il ripristino dei file cancellati lo segue subito |
+| `DownloadUnityAssemblies` | entro 30 secondi: se la attivi, scarica le DLL quando mancano, a meno che un download sia già fallito dopo l'avvio: in quel caso al prossimo riavvio; le estensioni vengono corrette con quelle al prossimo riavvio |
 | `LogDays` | al prossimo riavvio |
 
 Commenti `//` e virgole finali sono ammessi. Se il file non è JSON valido, l'estensione lo dice
@@ -1040,8 +1181,9 @@ predefiniti, cancellalo a server fermo.
 ## Controllare il risultato
 
 Una correzione viene verificata prima di essere usata: un plugin viene compilato su Ferrite e deve
-mantenere i numeri di riga, i riferimenti di un'estensione devono esistere su Ferrite. Che un file compili non dimostra che
-funzioni in gioco, quindi l'estensione segue anche quello che gli succede dopo.
+mantenere i numeri di riga, i riferimenti di un'estensione devono esistere su Ferrite. Che un file
+compili non dimostra che funzioni in gioco, quindi l'estensione segue anche quello che gli succede
+dopo.
 
 ### Cosa segue
 
@@ -1064,7 +1206,7 @@ agli altri giocatori risponde che è riservato; su Carbon dalla console F1 di un
 (auth level 2).
 
 ```
-FerritePort 1.1.1 for Oxide, engines of rust-ferrite-port v1.2.4
+FerritePort 1.2.0 for Oxide, engines of rust-ferrite-port v1.2.6
 Server started 2026-12-12 18:28:40, updated 2026-12-12 18:30:00 (times are UTC+00:00)
 
 Needs attention: MyPlugin.cs
@@ -1122,9 +1264,13 @@ Ogni file corretto, o con qualcosa da dire, ha il suo resoconto in `fixed/`.
 
 - `Requires X: ...`: i plugin richiesti, e se sono stati trovati;
 - `Line N [rule]`, poi `- before` e `+ after`: una correzione; `(approximate)` se è approssimata;
+- `Ferrite's fixer, run again: ...`: i tipi di correzione fatti da ModFix quando è stato eseguito
+  di nuovo (vedi [Plugin](#plugin), punto 2), e quante per ognuno;
 - `Note:`: cosa è successo a `using Ferrite;`, niente da controllare;
 - `To check:`: ciò che il correttore ha visto ma non può correggere da solo (ricerche per
-  reflection, patch Harmony, `// Reference:` senza sostituto): va controllato a mano;
+  reflection, patch Harmony, `// Reference:` senza sostituto): va controllato a mano.
+  `Ferrite's fixer says: ...` è un avviso dato da ModFix quando è stato eseguito di nuovo;
+  `ModFix changes discarded: ...` dice che ciò che ha cambiato allora avrebbe spostato le righe;
 - `Not applied: these fixes would move line numbers.`: le correzioni scartate;
 - `Error left: line N, column M: CSxxxx ...`: gli errori rimasti; su Carbon `line 0` indica una
   riga aggiunta da Carbon;
@@ -1134,11 +1280,16 @@ Ogni file corretto, o con qualcosa da dire, ha il suo resoconto in `fixed/`.
 **Estensioni** (`fixed/extensions/Oxide.Ext.MyExtension.dll.txt`): una sezione `--- Title` per
 ogni tipo di modifica: tipi reindirizzati, tipi neutralizzati, chiamate rese vuote, tipi .NET
 spostati, accesso ai membri non pubblici, convertitori JSON tolti, attributi, versioni, riferimenti
-tolti, operatori di conversione spostati, tipi portati fuori da `<Module>`, i membri che il
-gioco ha semplificato (`EncryptedValue` tolto, proprietà diventate campi), le correzioni per
-Carbon, errori, riferimenti non trovati. Da controllare a mano:
-`Strings that name Unity`, `Resources that look like embedded assemblies` e
-`Default values of .NET enums left as they are`.
+tolti, operatori di conversione spostati, tipi portati fuori da `<Module>`, chiamate spostate su
+codice ricostruito nell'estensione (form multipart), i membri che il gioco ha semplificato
+(`EncryptedValue` tolto, proprietà diventate campi), le correzioni per Carbon (override resi
+pubblici, valori predefiniti degli enum di .NET, comandi dei plugin, voci di override, gestori
+degli eventi, librerie), errori, riferimenti non trovati.
+
+- Da controllare a mano: `Strings that name Unity`, `Resources that look like embedded assemblies`
+  e `Default values of .NET enums left as they are`.
+- Niente da controllare: `Oxide event types still used`. Su Oxide funzionano, e su Carbon
+  FerritePort li completa dopo la conversione di Carbon.
 
 ### Quando niente corregge un file
 
@@ -1154,10 +1305,12 @@ a non compilarsi o a non funzionare:
   release di questa estensione;
 - oppure l'autore del plugin o dell'estensione lo aggiorna per Ferrite.
 
-I risultati devono essere identici a quelli dei convertitori di rust-ferrite-port sul PC: le
-estensioni corrette sul server sono state confrontate con quelle dei convertitori, byte per byte.
-Se un file corretto qui è diverso da quello che produce il convertitore, è un bug di questa
-estensione: apri una issue con i due file.
+Le correzioni sono le stesse dei convertitori di rust-ferrite-port sul PC. Le estensioni corrette
+sul server sono state confrontate con quelle dei convertitori: sono identiche, byte per byte. Nei
+plugin due differenze sono previste: l'ordine degli `using` su una riga e, su Oxide, le modifiche
+che servono solo a Carbon, che il convertitore fa perché il suo file deve funzionare su tutti e
+due. Ogni altra differenza è un bug di questa estensione: apri una issue e descrivi le righe
+diverse.
 
 Un errore dopo il caricamento non viene sempre dalle correzioni: spesso è del plugin o della sua
 configurazione. Per capirlo, prova lo stesso plugin convertito con il convertitore sul PC, o
@@ -1171,8 +1324,10 @@ Se il log dice `This Oxide has no ...`, `This Carbon has no ...`,
 `This Carbon does not say which extensions it loaded before FerritePort` o
 `Carbon has no library cache`, il framework è cambiato e questa versione dell'estensione non trova
 un punto in cui agganciarsi: la parte indicata non funziona, il resto sì. Aggiorna l'estensione o
-apri una issue con la versione del framework. `shims.json is missing` o `Shim X is missing` indicano una DLL
-danneggiata: scaricala di nuovo.
+apri una issue con la versione del framework. Con la v1.1.1 o precedenti sulla build attuale di
+Carbon, `This Carbon has no FerriteCompilation.Fix: plugins are not fixed` sparisce con
+l'aggiornamento, dal secondo avvio dopo averlo fatto. `shims.json is missing` o `Shim X is missing`
+indicano una DLL danneggiata: scaricala di nuovo.
 
 ## Errori frequenti sul server
 
@@ -1186,20 +1341,28 @@ stesso, come una `NullReferenceException` in un suo hook, sono un'altra cosa: ve
 |---|---|---|---|
 | `The type 'Image.Type' is defined in an assembly that is not referenced. You must add a reference to assembly 'UnityEngine.UI'` | Oxide, compilando un plugin | Oxide compila il plugin contro il file originale dell'estensione, scritto per Unity | il compilatore riceve la copia caricata, vedi [Il compilatore e le copie caricate](#il-compilatore-e-le-copie-caricate) |
 | un plugin con `// Reference: Unity.Mathematics` scartato da Oxide, o compilato da Carbon senza quel riferimento | Oxide e Carbon | quell'assembly su Ferrite non esiste | la riga punta all'assembly di Ferrite con gli stessi tipi |
-| `CS0246: The type or namespace name 'JetBrains' could not be found` | Carbon, compilando un plugin | Carbon dà `JetBrains.Annotations` solo ai plugin che lo nominano in una riga `// Reference:` | aggiunge quell'assembly al plugin che lo usa |
+| `CS0246: The type or namespace name 'JetBrains' could not be found` | Carbon, compilando un plugin | le build precedenti di Carbon danno `JetBrains.Annotations` solo ai plugin che lo nominano in una riga `// Reference:` | aggiunge quell'assembly al plugin che lo usa |
+| `This Carbon has no FerriteCompilation.Fix: plugins are not fixed` | Carbon, all'avvio | FerritePort v1.1.1 o precedente sulla build attuale di Carbon, che ha cambiato il metodo che esegue ModFix sui plugin | corretto nella v1.2.0: aggiorna FerritePort, poi avvia il server due volte |
+| `The type or namespace name 'OnlinePlayersAttribute' could not be found`, `The type or namespace name 'EncryptedValue<>' could not be found`, `CS7069` su `IsSteamId()` | Carbon, compilando un plugin | le build precedenti di Carbon non li hanno, vedi [La build attuale di Carbon e quelle precedenti](#la-build-attuale-di-carbon-e-quelle-precedenti) | corregge il plugin per il Carbon presente sul server |
+| `The type name 'Graphics' could not be found in the namespace 'System.Drawing'. This type has been forwarded to assembly 'System.Drawing.Common'` | Oxide, build precedenti di Carbon, compilando un plugin | .NET 11 su Linux non ha `System.Drawing.Common` | ricostruisce nel plugin la parte usata dai plugin |
+| `'Bitmap' is an ambiguous reference between 'FerriteShimsMyPlugin.Bitmap' and 'System.Drawing.Bitmap'` | Carbon, compilando un plugin | la build attuale di Carbon passa ai plugin anche i tipi originali di `System.Drawing.Common` | scrive nel plugin che vanno usati i tipi ricostruiti |
+| `The type initializer for 'Windows.Win32.PInvokeGdiPlus' threw an exception` | Carbon su Linux, quando un plugin disegna un'immagine | il `System.Drawing.Common` che Carbon passa ai plugin compila, ma su Linux non funziona | il plugin usa i tipi ricostruiti |
+| `The type or namespace name 'MultipartFormDataSection' could not be found`, oppure un'estensione i cui messaggi a un webhook Discord non arrivano mai | Oxide e Carbon | Ferrite non ha i form multipart di Unity | li ricostruisce, nel plugin o nell'estensione |
 | errori sui tipi di un altro plugin, per esempio `CS0246` su un tipo di `MyOtherPlugin`, nel resoconto | Oxide e Carbon | il plugin lo richiede con `// Requires: MyOtherPlugin` | corregge il plugin richiesto insieme al plugin, solo per il controllo |
 | `CS0433: The type 'SteamInventory' exists in both 'Facepunch.Steamworks.Posix' and 'Facepunch.Steamworks.Win64'`, nel resoconto | Carbon | sul server ci sono le librerie Steam di tutti e due i sistemi | il controllo usa solo quella del sistema del server |
 | centinaia di errori sui tipi di `Oxide.Ext.CarbonAliases`, nel resoconto, sotto `Compiled as Oxide would (does not count on Carbon)` | Carbon | la compilazione come Oxide non ha quell'estensione, che su Carbon non serve | non contano: contano solo gli errori della compilazione come Carbon |
-| ``Could not load type 'Oxide.Core.Event`2' from assembly 'Carbon.Oxide'`` | Carbon, caricando un'estensione Oxide | il convertitore di Carbon lascia ai tipi annidati il namespace di Oxide | lo corregge dopo la conversione di Carbon |
+| ``Could not load type 'Oxide.Core.Event`2' from assembly 'Carbon.Oxide'`` | Carbon, caricando un'estensione Oxide | il convertitore di Carbon lascia ai tipi annidati il namespace di Oxide | aggiunge i gestori agli eventi senza nominarne il tipo, e corregge gli altri usi dopo la conversione di Carbon |
+| `Method not found: 'Void Oxide.Core.Plugins.CSPlugin.HandleAddedToManager(PluginManager)'`, `it has no ICarbonExtension entry point` | Carbon, caricando un'estensione Oxide | l'estensione nomina, in un override esplicito, un metodo che Carbon ha solo in `RustPlugin` | toglie la voce: il metodo fa comunque l'override per nome |
+| ``... was not loaded because it uses what this server does not have: EncryptedValue`1 in Assembly-CSharp; BasePlayer.userID ...``, `BasePlayer.get_eyes()`, `BaseNetworkable.get_prefabID()` | Oxide e Carbon, caricando un'estensione | è stata compilata prima che il gioco togliesse `EncryptedValue` e trasformasse alcune proprietà in campi | li legge come i valori semplici e i campi che sono ora |
 | `Field not found: 'Oxide.Plugins.RustPlugin.lang'` | Carbon | l'estensione usa un campo attraverso la classe che lo eredita | fa puntare il campo alla classe che lo dichiara |
 | `'NullValueHandling' property specified was not found`, `'MemberSerialization' property specified was not found`, oppure un'estensione che dice di non trovare i suoi file (per esempio dei template), anche se ci sono | Carbon, quando un'estensione o un plugin legge un JSON | gli attributi JSON dell'estensione nominano ancora `Oxide.References`, che Carbon toglie di proposito | li fa puntare a `Newtonsoft.Json`, e non carica mai `Oxide.References` dove il resto del server lo vede |
-| `NullReferenceException` in un plugin che usa le librerie di un'estensione | Carbon | Carbon scarta le chiamate a `RegisterLibrary` dell'estensione | registra le librerie in Carbon |
+| `NullReferenceException` in un plugin che usa le librerie di un'estensione | Carbon | Carbon scarta le chiamate a `RegisterLibrary` dell'estensione | mette le librerie dove il `GetLibrary` di Carbon le cerca |
 | `Derived method ... cannot reduce access` | Carbon, caricando un'estensione | Carbon rende pubblici i membri del gioco, e un override rimasto protetto non va più bene | rende pubblico l'override |
-| `Failed to resolve System.StringComparison` | Carbon, caricando un'estensione | Carbon non riesce a riscrivere il valore predefinito di un enum di .NET | sposta il valore in un overload |
-| `Method not found: ... Plugin.AddCovalenceCommand` | Carbon | Carbon ha quei metodi in `RustPlugin`, non in `Plugin` | sposta la chiamata su `CSPlugin` |
-| in `status.txt`, i plugin segnati `unloaded` dopo lo spegnimento del server | Oxide e Carbon | il framework scarica dalla memoria tutti i plugin quando il server si ferma | lo stato conserva l'esito di ogni file mentre il server girava |
-| `ModFix couldn't check this file, which is compiled as it is` su Oxide, `Ferrite's source fix failed; compiling the file as it is` su Carbon | Oxide e Carbon, compilando un plugin | ModFix si ferma con un errore interno su quel sorgente | il plugin riceve lo stesso le correzioni di questa estensione |
-| `MyPlugin.cs: 0 fixes, see ...` nel log, per molti plugin | Oxide e Carbon | ModFix aveva solo spostato `using Ferrite;`, e non c'era niente da correggere | il plugin passa così com'è, senza riga nel log |
+| `Failed to resolve System.StringComparison` | Carbon, caricando un'estensione | Carbon non riesce a riscrivere il valore predefinito di un enum di .NET, perché non cerca nella cartella di .NET | fa cercare Carbon anche lì, e sposta il valore in un overload |
+| `Method not found: ... Plugin.AddCovalenceCommand` | Carbon | alcune build di Carbon hanno quei metodi in `RustPlugin`, non in `Plugin` | sposta la chiamata su `CSPlugin` |
+| in `status.txt`, i plugin segnati `unloaded` dopo lo spegnimento del server | Oxide e Carbon | il framework scarica dalla memoria tutti i plugin quando il server si ferma | lo stato conserva l'esito che ogni file ha avuto mentre il server girava |
+| `ModFix couldn't check this file, which is compiled as it is` | Oxide e Carbon, compilando un plugin | ModFix si ferma con un errore interno su quel sorgente, il più delle volte per un `cref` come `UnityEngine.UI.Image` | corregge il `cref` ed esegue di nuovo ModFix; negli altri casi il plugin riceve lo stesso le correzioni di questa estensione. La riga resta nel log, perché il framework la scrive prima |
+| `MyPlugin.cs: 0 fixes, see ...` nel log, per molti plugin | Oxide e Carbon | FerritePort v1.0.0 aveva solo spostato `using Ferrite;`, e non c'era niente da correggere | dalla v1.1.0 il plugin passa così com'è, senza riga nel log |
 | al primo avvio, un'estensione che non si carica | Oxide e Carbon | il framework l'ha caricata prima di FerritePort, senza correzioni | la carica di nuovo subito, corretta, vedi [Il primo avvio](#il-primo-avvio) |
 | al primo avvio, un plugin che non si compila prima che FerritePort parta | Carbon | Carbon l'ha compilato prima di FerritePort, senza correzioni | quando tutti i plugin sono caricati lo compila di nuovo, corretto |
 | errori falsi nel resoconto di un plugin dopo aver cancellato `data/FerritePort/fixed` a server avviato | Carbon | il controllo leggeva le estensioni originali, scritte per Unity | le copie corrette vengono riscritte dalla memoria |
@@ -1263,18 +1426,22 @@ sempre dall'originale:
 | un plugin o un'estensione (nuova versione, una modifica) | quel file |
 | un'altra estensione, aggiunta, tolta o aggiornata | tutti i plugin e tutte le estensioni, che dipendono da essa |
 | un plugin richiesto con `// Requires:` | i plugin che lo richiedono |
-| le DLL di Unity (un aggiornamento da Steam) | le estensioni |
+| le DLL di Unity (un aggiornamento da Steam) | le estensioni; poi anche i plugin, quando le estensioni corrette cambiano (su Carbon sempre) |
 | Ferrite o .NET (un aggiornamento del server), Oxide su Oxide | tutto |
 | Carbon (un aggiornamento) | tutto |
 | gli assembly di Oxide per Ferrite, su Carbon | tutto |
 | questa estensione o i suoi motori (una nuova release) | tutto |
 
+Le DLL del server contano per nome, dimensione e data: se un host le riscrive a ogni avvio con una
+data nuova, a ogni avvio viene corretto di nuovo tutto, anche se non è cambiato niente.
+
 Un file viene corretto di nuovo anche quando la sua copia in `fixed/` è stata cancellata o
 modificata, il suo resoconto cancellato, o la sua voce in `cache/` cancellata o danneggiata.
 
-Dopo il primissimo avvio i plugin vengono corretti un'altra volta, al secondo: le estensioni contro
-cui compilano sono state corrette tutte, e su Oxide passano anche dai nomi provvisori ai loro nomi
-(vedi [Ordine di caricamento](#ordine-di-caricamento)). Dal terzo avvio in poi vengono dalla cache.
+Se sul server ci sono estensioni, dopo il primissimo avvio i plugin vengono corretti un'altra
+volta, al secondo: le estensioni contro cui compilano sono state corrette tutte, e su Oxide
+passano anche dai nomi provvisori ai loro nomi (vedi
+[Ordine di caricamento](#ordine-di-caricamento)). Dal terzo avvio in poi vengono dalla cache.
 
 La cache si può cancellare in qualsiasi momento: ogni file viene corretto di nuovo al suo prossimo
 caricamento.
@@ -1287,8 +1454,8 @@ Una correzione presa dalla cache finisce con `(from cache)`:
 [FerritePort] MyPlugin.cs: 2 fixes, see data/FerritePort/fixed/plugins/MyPlugin.cs.txt (from cache)
 ```
 
-La cache ricorda anche com'è andato il file l'ultima volta. Se un file corretto non si era
-caricato o aveva dato errori, il log lo ricorda appena il file viene caricato di nuovo:
+La cache ricorda anche com'è andato il file l'ultima volta. Se non si era caricato o aveva dato
+errori, il log lo ricorda appena il file viene caricato di nuovo:
 
 ```
 [FerritePort] MyPlugin.cs: the last time it was loaded like this: loaded, then errors at run time: hook OnServerInitialized: NullReferenceException: Object reference not set to an instance of an object.
@@ -1357,7 +1524,7 @@ Su Windows i motori devono esserci già: clona con `--recursive`, oppure esegui
 
 | Strumento | Su Windows | Su Linux |
 |---|---|---|
-| **PowerShell 7** | da installare a mano: gli script `.ps1` girano lì dentro | cercato sul sistema o in `sdk/tools/linux-x64/pwsh`; altrimenti l'archivio ufficiale (7.7 o successivo, su .NET 11) viene scaricato lì da GitHub, con controllo SHA-256 |
+| **PowerShell 7** | da installare a mano: gli script `.ps1` girano lì dentro | cercato sul sistema, se gira su .NET 11, o in `sdk/tools/linux-x64/pwsh`; altrimenti l'archivio ufficiale (7.7 o successivo) viene scaricato lì da GitHub e controllato con lo SHA-256 che GitHub pubblica; se GitHub non ne pubblica uno, un avviso lo dice |
 | **SDK di .NET 11** | cercato sul sistema o in `sdk/tools/win-x64/dotnet-sdk`; altrimenti l'archivio ufficiale viene scaricato lì da Microsoft, con controllo SHA-512 | lo stesso, in `sdk/tools/linux-x64/dotnet-sdk` |
 | **git** | da installare a mano; quando manca, `Update-Engines.ps1` dà il comando: `winget install --id Git.Git -e` | installato con il gestore di pacchetti, vedi sotto |
 | **DepotDownloader** | scaricato in `sdk/tools/win-x64/depotdownloader` insieme alle DLL del server | lo stesso, in `sdk/tools/linux-x64/depotdownloader` |
@@ -1409,7 +1576,7 @@ Su **Windows**:
 .\Update-Engines.ps1
 
 # Passa a una release precisa
-.\Update-Engines.ps1 -Version v1.1.5
+.\Update-Engines.ps1 -Version v1.2.6
 ```
 
 Su **Linux**:
@@ -1422,7 +1589,7 @@ Su **Linux**:
 ./Update-Engines.sh
 
 # Passa a una release precisa
-./Update-Engines.sh -Version v1.1.5
+./Update-Engines.sh -Version v1.2.6
 ```
 
 Prepara la modifica per il commit e scrive `work/commit-message.txt`. Poi:
@@ -1487,8 +1654,9 @@ Cartelle che git ignora: `sdk` (DLL del server e strumenti portabili), `dist` (l
   che lo dice. Le correzioni che non dipendono da quei tipi vengono applicate lo stesso.
 - **Estensioni caricate prima di questa**, solo al suo primo avvio e, su Oxide, al primo avvio
   dopo un suo aggiornamento: quelle che si sono caricate girano senza le sue correzioni fino
-  all'avvio successivo. Su Oxide, in quelle recuperate con un nome provvisorio può fallire una
-  ricerca del proprio nome come testo, cosa rara. Vedi [Il primo avvio](#il-primo-avvio).
+  all'avvio successivo. Su Oxide, in quelle recuperate con un nome provvisorio, il codice che cerca
+  l'estensione con il nome del suo assembly può non trovarla, cosa rara. Vedi
+  [Il primo avvio](#il-primo-avvio).
 - **Estensioni aggiornate mentre il server gira**, su Oxide: la nuova versione viene spostata in
   `oxide/extensions`, ma fino al riavvio resta in uso quella già caricata. Un avviso in console lo
   ricorda. Se l'aggiornamento arriva mentre il server si spegne, dopo l'ultimo controllo, il file
@@ -1497,9 +1665,14 @@ Cartelle che git ignora: `sdk` (DLL del server e strumenti portabili), `dist` (l
   `Rigidbody.maxLinearVelocity` (la velocità può superare il limite per un passo della fisica),
   `NavMeshObstacle` (non modifica la navmesh) e, su Carbon, `GetFunction` delle librerie. Il
   resoconto le segnala, e meritano una prova in gioco.
+- **Tipi di Unity ricostruiti nelle estensioni**: solo i form multipart. Le altre classi di Unity
+  senza gemello su Ferrite diventano vuote, e un'estensione che usa `WWWForm.AddBinaryData` non
+  viene corretta.
+- **Funzioni sparite dal gioco**: se il gioco non ha più una funzione, come gli esperimenti ai
+  banchi da lavoro, non c'è niente da correggere: serve un aggiornamento del plugin.
 - **Patch Harmony sui metodi asincroni del gioco**: su Ferrite alcuni metodi del gioco
   restituiscono `ValueTask`, come `CompanionServer.Handlers.MapMarkers.Execute`, e Harmony non
-  riesce ad applicare una patch a quel metodo (`Method not found: '?'`), prima ancora di arrivare
+  riesce ad applicare una patch a quei metodi (`Method not found: '?'`), prima ancora di arrivare
   al codice del plugin. Questa estensione non può correggerlo: serve un aggiornamento del plugin o
   di Harmony in Oxide e Carbon. Il plugin si carica senza quella patch.
 - **Prestazioni**: il primo plugin corretto dopo un avvio richiede qualche secondo in più,

@@ -201,10 +201,11 @@ namespace Oxide.Ext.FerritePort
                     if (Changed(report))
                     {
                         fixedData = File.ReadAllBytes(output);
-                        entry.Fixes = report.Mapped.Count + report.Neutralized.Count + report.Stubbed.Count;
+                        entry.Fixes = report.Mapped.Count + report.Neutralized.Count + report.Stubbed.Count + report.Rebuilt.Count;
                         entry.Summary = "fixed for Ferrite, " + report.Mapped.Count + " Unity types remapped, "
-                            + report.Neutralized.Count + " neutralized, " + report.Stubbed.Count
-                            + " calls stubbed" + checkText + ", see " + ServerPaths.ReportHint(StatusBoard.Extensions, name);
+                            + report.Neutralized.Count + " neutralized, " + report.Stubbed.Count + " calls stubbed"
+                            + (report.Rebuilt.Count > 0 ? ", " + report.Rebuilt.Count + " rebuilt" : string.Empty)
+                            + checkText + ", see " + ServerPaths.ReportHint(StatusBoard.Extensions, name);
                         entry.Warn = report.Stubbed.Count + report.Neutralized.Count + toCheck > 0;
                     }
                     else if (toCheck > 0)
@@ -284,8 +285,20 @@ namespace Oxide.Ext.FerritePort
                 + report.Simplified.Count + report.Retargeted.Count + report.AccessGranted.Count + report.Dropped.Count
                 + report.AttributeFixes.Count + report.VersionUpdates.Count + report.RemovedReferences.Count
                 + report.OverridesWidened.Count + report.DefaultsSplit.Count + report.PluginCallsRetargeted.Count
-                + report.Unnested + report.Opened > 0;
+                + report.Rebuilt.Count + report.OverrideEntriesDropped.Count + report.EventsRetargeted.Count
+                + report.LibrariesRetargeted.Count + report.Unnested + report.Opened > 0;
         }
+
+        /// <summary>
+        /// The report's heading for the Oxide event types an extension still uses. The converter
+        /// shows them in yellow, because Carbon alone cannot load them; here they need no check:
+        /// they work on Oxide, and on Carbon CarbonCompatFixes completes them.
+        /// </summary>
+#if CARBON
+        private const string EventsLeftTitle = "Oxide event types still used (completed after Carbon's conversion)";
+#else
+        private const string EventsLeftTitle = "Oxide event types still used (they work on Oxide)";
+#endif
 
         /// <summary>The report written next to the fixed copy: one section per kind of change.</summary>
         /// <param name="report">What the engine did.</param>
@@ -299,6 +312,7 @@ namespace Oxide.Ext.FerritePort
                 Tuple.Create("Unity types remapped to Ferrite", report.Mapped),
                 Tuple.Create("Unity types with no counterpart, neutralized", report.Neutralized),
                 Tuple.Create("Calls turned into no-ops (degraded features)", report.Stubbed),
+                Tuple.Create("Calls Ferrite lacks, moved to code rebuilt in the extension", report.Rebuilt),
                 Tuple.Create("Conversion operators moved to the type that declares them in Ferrite", report.Relocated),
                 Tuple.Create("Members Rust for Ferrite simplified (EncryptedValue dropped, properties turned into fields)", report.Simplified),
                 Tuple.Create(".NET types that live in another assembly on .NET 11, retargeted", report.Retargeted),
@@ -307,6 +321,10 @@ namespace Oxide.Ext.FerritePort
                 Tuple.Create("Default values of .NET enums moved to overloads, which Carbon can load", report.DefaultsSplit),
                 Tuple.Create("Default values of .NET enums left as they are (Carbon will not load the extension)", report.DefaultsKept),
                 Tuple.Create("Plugin commands called on CSPlugin, where Carbon has them", report.PluginCallsRetargeted),
+                Tuple.Create("Explicit override entries removed, because Carbon lacks the method they name", report.OverrideEntriesDropped),
+                Tuple.Create("Handlers added to Oxide events without naming the event type, which Carbon cannot load", report.EventsRetargeted),
+                Tuple.Create(EventsLeftTitle, report.EventsLeft),
+                Tuple.Create("Libraries registered in a way that works on Carbon too, which drops RegisterLibrary", report.LibrariesRetargeted),
                 Tuple.Create("Oxide/Unity JSON converters removed", report.Dropped),
                 Tuple.Create("Attributes fixed", report.AttributeFixes),
                 Tuple.Create("Reference versions aligned", report.VersionUpdates),
@@ -326,7 +344,8 @@ namespace Oxide.Ext.FerritePort
 
             if (report.Unnested > 0)
             {
-                yield return "--- Types nested in <Module> moved to the top level: " + report.Unnested;
+                yield return "--- Types nested in <Module> moved to the top level: " + report.Unnested
+                             + " (<Module> members made internal: " + report.Opened + ")";
             }
         }
 

@@ -142,7 +142,8 @@ namespace Oxide.Ext.FerritePort
 
         /// <summary>
         /// While the server runs: the assemblies or DepotDownloader deleted by hand are downloaded
-        /// again in the background. Not after a failed download, which waits for the next start.
+        /// again in the background, and so are the assemblies missing when their download is turned
+        /// on. Not after a failed download, which waits for the next start.
         /// </summary>
         public static void Repair()
         {
@@ -153,12 +154,14 @@ namespace Oxide.Ext.FerritePort
 
             if (!Present)
             {
-                PortLog.Warning("The Unity assemblies in data/FerritePort/unity were deleted: downloading them again in the background");
+                // Deleted by hand, or their download has just been turned on in the configuration.
+                PortLog.Warning("The Unity assemblies are not in data/FerritePort/unity: downloading them in the background");
                 Task.Run(() => Run(BackgroundTimeout));
             }
             else if (!File.Exists(DepotDownloaderExe))
             {
-                PortLog.Warning("DepotDownloader in data/FerritePort/tools was deleted: downloading it again in the background");
+                // Deleted by hand, or never downloaded: the assemblies were copied by hand.
+                PortLog.Warning("DepotDownloader is not in data/FerritePort/tools: downloading it in the background");
                 Task.Run(() => Guarded(() => ResolveDepotDownloader()));
             }
         }
@@ -180,9 +183,11 @@ namespace Oxide.Ext.FerritePort
             {
                 _failed = true;
                 _state = "download failed " + StatusBoard.Time(DateTime.Now) + ": " + exception.Message;
-                PortLog.Warning("Could not download the Unity assemblies (" + exception.Message
-                    + "). Extensions that use Unity types are passed on to Ferrite's fixer as they are; "
-                    + "the download is tried again at the next start, or copy them by hand into data/FerritePort/unity");
+                PortLog.Warning("Could not download the Unity assemblies (" + exception.Message + "). "
+                    + (Present
+                        ? "Those in data/FerritePort/unity are used; the download is tried again at the next start"
+                        : "Extensions that use Unity types are passed on to Ferrite's fixer as they are; the download is"
+                          + " tried again at the next start, or copy them by hand into data/FerritePort/unity"));
             }
             finally
             {
@@ -241,7 +246,8 @@ namespace Oxide.Ext.FerritePort
 
         /// <summary>
         /// Brings unity/ up to date: the Managed DLLs from Steam, then Oxide for Unity on top when
-        /// Steam changed something or Oxide's DLLs are missing. Throws on any failure.
+        /// Steam changed something, the last update stopped halfway or Oxide's DLLs are missing.
+        /// Throws on any failure.
         /// </summary>
         /// <param name="timeout">The longest wait for DepotDownloader.</param>
         private static void Sync(TimeSpan timeout)
@@ -262,6 +268,15 @@ namespace Oxide.Ext.FerritePort
             var started = DateTime.UtcNow;
 
             var depotDownloader = ResolveDepotDownloader();
+
+            // There from before Steam's files are touched until Oxide's are on top: an update that
+            // stops halfway (Steam's done, Oxide's failed) is completed at the next run, which
+            // would find nothing new on Steam. Outside the download folder, as the file list is.
+            var pending = Path.Combine(ServerPaths.ToolsDir, "oxide-for-unity.pending.txt");
+            var interrupted = File.Exists(pending);
+            Directory.CreateDirectory(ServerPaths.ToolsDir);
+            File.WriteAllText(pending, "Internal to FerritePort: Oxide for Unity still has to be put on top of Steam's files.");
+
             SyncFromSteam(depotDownloader, timeout);
             var managed = Path.Combine(ServerPaths.UnityDir, "RustDedicated_Data", "Managed");
             if (!File.Exists(Path.Combine(managed, "UnityEngine.CoreModule.dll")))
@@ -273,11 +288,12 @@ namespace Oxide.Ext.FerritePort
             // Assembly-CSharp it patches. Its types (the Newtonsoft converters, for example)
             // are cited by many extensions.
             var steamChanged = Fingerprint.OfFolder(managed, "*.dll") != before;
-            if (steamChanged || !File.Exists(Path.Combine(managed, "Oxide.References.dll")))
+            if (steamChanged || interrupted || !File.Exists(Path.Combine(managed, "Oxide.References.dll")))
             {
                 InstallOxideForUnity(managed);
             }
 
+            File.Delete(pending);
             _synced = true;
             var seconds = (int)(DateTime.UtcNow - started).TotalSeconds;
             if (Fingerprint.OfFolder(ServerPaths.UnityManaged, "*.dll") != before)

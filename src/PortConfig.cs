@@ -79,8 +79,10 @@ namespace Oxide.Ext.FerritePort
                         if (_current == null || writeTime != _readTime)
                         {
                             var reloaded = _current != null;
-                            _readTime = writeTime;
+                            // The time is kept only once the file is read: one that is locked while
+                            // a panel or an editor saves it is read again at the next access.
                             _current = Read(path);
+                            _readTime = writeTime;
                             if (reloaded)
                             {
                                 PortLog.Info(ServerPaths.ConfigHint + " read again");

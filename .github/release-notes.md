@@ -13,9 +13,9 @@ port plugins (`.cs`) and extensions (`Oxide.Ext.*.dll`, and on Carbon also the o
 compatible with both frameworks, with the same fixes and the same engines as
 [rust-ferrite-port](https://github.com/scalbox/rust-ferrite-port).
 
-Oxide and Carbon hand every file to Ferrite's official fixer (ModFix), which only fixes the simple
-cases. FerritePort steps in only where ModFix falls short, in memory, and never touches the
-original files.
+Oxide and Carbon hand every file to Ferrite's official fixer (ModFix). It works in the same way on
+both, with the same fixes, and on both it makes only the simple ones. FerritePort steps in only
+where ModFix falls short, in memory, and never changes the original files.
 
 ## What it does
 
@@ -24,9 +24,10 @@ original files.
   APIs with another signature, Harmony patches, reflection), and the Unity types Ferrite lacks
   are rebuilt at the end of the file. On Carbon the plugin is also checked as Carbon compiles it,
   and what only Carbon refuses is fixed too.
-- **Extensions**, at every start, before ModFix: Unity types point to their Ferrite twins, calls
-  with no equivalent become empty, every reference is checked. On Carbon FerritePort also
-  completes Carbon's conversion and registers the libraries Carbon would drop.
+- **Extensions**, at every start, before ModFix: Unity types point to their Ferrite twins, Unity's
+  multipart forms (Discord webhooks) are rebuilt, the other calls with no equivalent become empty,
+  every reference is checked. What Carbon would refuse or drop is fixed too, the libraries an
+  extension registers included, and on Carbon FerritePort also completes Carbon's conversion.
 
 ## The two DLLs
 
@@ -43,8 +44,9 @@ engines: to build, clone with `git clone --recursive`.
 
 At its first start the DLL moves itself where the framework loads it first: on Oxide into Oxide's
 own folder (`oxide/.oxide` on many hosts), on Carbon into `carbon/managed/packages`, before every
-extension and plugin. To update it, put the new version in the extensions folder again: on
-Carbon it runs from the next start.
+extension and plugin. To update it, put the new version in the extensions folder again and
+restart the server. On Carbon start it twice: the first start installs the new version, the second
+one runs it.
 
 | | Oxide | Carbon |
 |---|---|---|

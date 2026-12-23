@@ -198,6 +198,24 @@ namespace Oxide.Ext.FerritePort
             ScheduleSave();
         }
 
+        /// <summary>
+        /// A new load of a file on which FerritePort's own fixer stopped: it goes on as it is.
+        /// </summary>
+        /// <param name="kind"><see cref="Plugins"/> or <see cref="Extensions"/>.</param>
+        /// <param name="name">The file name; null or empty when it is not known: nothing is recorded.</param>
+        /// <param name="exception">What stopped the fixer; the log has all of it.</param>
+        public static void FixerFailed(string kind, string name, Exception exception)
+        {
+            if (string.IsNullOrEmpty(name))
+            {
+                return;
+            }
+
+            var message = exception.Message.Split('\n')[0].Trim();
+            Fixed(kind, name, "not fixed, FerritePort's fixer stopped (" + exception.GetType().Name + ": " + message + "), see the log",
+                true, false, false);
+        }
+
         /// <summary>What Ferrite's own fixer (ModFix) said about an extension, after the fixes.</summary>
         /// <param name="name">The extension's file name.</param>
         /// <param name="accepted">Whether ModFix accepted the extension.</param>
@@ -274,7 +292,8 @@ namespace Oxide.Ext.FerritePort
 
         /// <summary>
         /// Sets where the load of a file stands, in the status and in the fix cache. Nothing
-        /// changes for a file with no record, or whose load already failed.
+        /// changes for a file with no record, or whose load already failed, unless the outcome is
+        /// the detail of that failure.
         /// </summary>
         /// <param name="kind"><see cref="Plugins"/> or <see cref="Extensions"/>.</param>
         /// <param name="name">The file name.</param>
@@ -285,9 +304,15 @@ namespace Oxide.Ext.FerritePort
             lock (Lock)
             {
                 Record record;
+                if (!Records.TryGetValue(Key(kind, name), out record))
+                {
+                    return;
+                }
+
                 // After a failure the outcome stays: the first failure is the cause, what
-                // follows (unloaded, not loaded) is usually its consequence.
-                if (!Records.TryGetValue(Key(kind, name), out record) || record.Failed)
+                // follows (unloaded, not loaded) is usually its consequence. Its own detail does
+                // replace it: Carbon writes "failed to compile" and the compiler's error apart.
+                if (record.Failed && !(failed && outcome.StartsWith(record.Outcome + ": ", StringComparison.Ordinal)))
                 {
                     return;
                 }

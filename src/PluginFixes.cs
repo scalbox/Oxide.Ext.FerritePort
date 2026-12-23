@@ -48,6 +48,15 @@ namespace Oxide.Ext.FerritePort
         private static readonly System.Text.RegularExpressions.Regex RequiresLine =
             new System.Text.RegularExpressions.Regex(@"(?m)^\s*//\s*Requires:\s*(\w+)");
 
+        /// <summary>
+        /// A documentation comment that names UnityEngine in a cref. When the name has three parts
+        /// or more (UnityEngine.UI.Image), or is among a method's parameters, Ferrite's fixer stops
+        /// on it with an InvalidCastException, and the framework goes on with the file as it was.
+        /// On the other names, which this matches too, running it again changes nothing else.
+        /// </summary>
+        private static readonly System.Text.RegularExpressions.Regex UnityInCref =
+            new System.Text.RegularExpressions.Regex(@"(?m)^[ \t]*(///|/?\*).*\bcref\s*=\s*[""'][^""'\r\n]*\bUnityEngine\b");
+
         /// <summary>A plugin another one requires, directly or through a third.</summary>
         private sealed class RequiredPlugin
         {
@@ -95,6 +104,7 @@ namespace Oxide.Ext.FerritePort
             catch (Exception exception)
             {
                 PortLog.Error("Could not fix " + fileName + ", it is compiled as it is", exception);
+                StatusBoard.FixerFailed(StatusBoard.Plugins, Path.GetFileName(fileName), exception);
                 return data;
             }
         }
@@ -185,7 +195,11 @@ namespace Oxide.Ext.FerritePort
             }
 
             // ModFix already ran in the framework: the fixer adds only the converter's own fixes.
-            var result = fixer.Fix(name, text, extraSources.ToArray(), false);
+            // Not when it stopped on a documentation comment that names UnityEngine, which leaves
+            // the whole file without its fixes: it runs again, after the engine fixed the comment.
+            var result = UnityInCref.IsMatch(text)
+                ? FixWithModFix(fixer, name, text, extraSources.ToArray())
+                : fixer.Fix(name, text, extraSources.ToArray(), false);
             var errorsLeft = result.Errors.Count;
 #if CARBON
             // Carbon compiles the plugin: what counts is what the Carbon check reports (every error
@@ -201,14 +215,17 @@ namespace Oxide.Ext.FerritePort
             var reportPath = ServerPaths.ReportHint(StatusBoard.Plugins, name);
             byte[] fixedData = null;
 
+            // What the converter shows in yellow ("To check:" in the report): what the fixer, or
+            // ModFix when it ran again, saw and could not fix by itself, to check by hand.
+            var toCheck = result.Notes.Count + ToReview(result).Count();
+            var checkText = toCheck > 0 ? ", " + toCheck + " to check by hand" : string.Empty;
+            // When ModFix ran again inside the fixer, what it fixed counts too, one per kind of fix.
+            var fixes = result.Fixes.Count + result.ModFixApplied.Count;
+
             // No fix of its own: what changed is only where 'using Ferrite;' sits (an info note),
             // which matters to Oxide's own check and not to the compiler. The source goes on as
             // it came.
-            // The notes the converter shows in yellow ("To check:" in the report): what the fixer
-            // saw and could not fix by itself, to check by hand.
-            var toCheck = result.Notes.Count;
-            var checkText = toCheck > 0 ? ", " + toCheck + " to check by hand" : string.Empty;
-            if (result.Text == text || result.Fixes.Count == 0)
+            if (result.Text == text || fixes == 0)
             {
                 if (errorsLeft > 0)
                 {
@@ -232,7 +249,7 @@ namespace Oxide.Ext.FerritePort
             else
             {
                 fixedData = Encoding.UTF8.GetBytes(result.Text);
-                entry.Fixes = result.Fixes.Count;
+                entry.Fixes = fixes;
                 entry.Approximate = result.Fixes.Count(f => f.Approximate);
                 entry.Summary = entry.Fixes + " fixes"
                     + (entry.Approximate > 0 ? " (" + entry.Approximate + " approximate)" : string.Empty)
@@ -244,6 +261,39 @@ namespace Oxide.Ext.FerritePort
             FixCache.Store(StatusBoard.Plugins, name, entry, fixedData, report);
             Announce(name, entry, false);
             return fixedData ?? data;
+        }
+
+        /// <summary>
+        /// Runs the fixer with ModFix in it, as the converter does. If ModFix stops on something
+        /// else too, the converter's own fixes still apply.
+        /// </summary>
+        /// <param name="fixer">The fixer of this compilation.</param>
+        /// <param name="name">The plugin's file name.</param>
+        /// <param name="text">Its source, as the framework passed it.</param>
+        /// <param name="extraSources">The sources of the plugins it requires.</param>
+        /// <returns>What the fixer did.</returns>
+        private static PluginFixResult FixWithModFix(FerritePluginFixer fixer, string name, string text, string[] extraSources)
+        {
+            try
+            {
+                return fixer.Fix(name, text, extraSources, true);
+            }
+            catch (Exception exception)
+            {
+                PortLog.Warning(name + ": Ferrite's fixer stops on it (" + exception.Message + "), only FerritePort's fixes are applied");
+                return fixer.Fix(name, text, extraSources, false);
+            }
+        }
+
+        /// <summary>
+        /// The warnings ModFix gave when it ran again inside the fixer, without those the fixes
+        /// already answer. The framework's log lacks them, because its own run stopped before.
+        /// </summary>
+        /// <param name="result">What the fixer returned for the plugin.</param>
+        /// <returns>The warnings to check by hand; none when ModFix ran in the framework only.</returns>
+        private static IEnumerable<ModFixFinding> ToReview(PluginFixResult result)
+        {
+            return result.ModFixFindings.Where(f => f.Resolved == null);
         }
 
         /// <summary>
@@ -467,7 +517,8 @@ namespace Oxide.Ext.FerritePort
 
         /// <summary>
         /// The lines of a plugin's report: each fix with its line, rule and the line before and
-        /// after, then the notes, the points to check and the errors left.
+        /// after, then what ModFix fixed when it ran again, the notes, the points to check and the
+        /// errors left.
         /// </summary>
         /// <param name="result">What the fixer returned for the plugin.</param>
         /// <returns>The report's lines, in that order.</returns>
@@ -480,6 +531,11 @@ namespace Oxide.Ext.FerritePort
                 yield return "  + " + fix.After;
             }
 
+            foreach (var applied in result.ModFixApplied)
+            {
+                yield return "Ferrite's fixer, run again: " + applied;
+            }
+
             foreach (var note in result.InfoNotes)
             {
                 yield return "Note: " + note;
@@ -488,6 +544,11 @@ namespace Oxide.Ext.FerritePort
             foreach (var note in result.Notes)
             {
                 yield return "To check: " + note;
+            }
+
+            foreach (var finding in ToReview(result))
+            {
+                yield return "To check: Ferrite's fixer says: " + finding.Text;
             }
 
 #if CARBON

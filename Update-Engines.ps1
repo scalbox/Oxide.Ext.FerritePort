@@ -25,7 +25,7 @@
     the same parameters.
 
 .PARAMETER Version
-    The tag to move to, for example v1.1.5. Default: the latest tag published.
+    The tag to move to, for example v1.2.6.Default: the latest tag published.
 
 .PARAMETER List
     Lists the published tags and the current one, and changes nothing.
@@ -39,9 +39,9 @@
     Downloads the engines if they are missing, then moves them to the latest version.
 
 .EXAMPLE
-    .\Update-Engines.ps1 -Version v1.1.5
+    .\Update-Engines.ps1 -Version v1.2.6
 
-    Moves the engines to rust-ferrite-port v1.1.5.
+    Moves the engines to rust-ferrite-port v1.2.6.
 
 .EXAMPLE
     .\Update-Engines.ps1 -List
@@ -99,7 +99,8 @@ if (-not (Test-Path (Join-Path $engines '.git'))) {
     Invoke-Git $root @('submodule', 'update', '--init', '--', $relative) | Out-Null
 }
 
-Invoke-Git $engines @('fetch', '--tags', '--quiet') | Out-Null
+# --force: a release published again has moved its tag, and git would refuse to update it here.
+Invoke-Git $engines @('fetch', '--tags', '--force', '--quiet') | Out-Null
 
 # Published versions, newest first: only tags of the form vMAJOR.MINOR.PATCH.
 $tags = @(Invoke-Git $engines @('tag', '--list', 'v*') |

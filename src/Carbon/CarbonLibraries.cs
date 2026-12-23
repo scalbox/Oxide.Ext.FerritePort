@@ -14,9 +14,13 @@ namespace Oxide.Ext.FerritePort
     /// plugins get them back with GetLibrary&lt;T&gt;(). Carbon's conversion drops those calls,
     /// so GetLibrary&lt;T&gt;() makes an empty instance without running its constructor, and the
     /// plugins fail on it ("Object reference not set to an instance of an object" in
-    /// DiscordCommand, DiscordPlaceholders, ...). Before Carbon converts the extension, each such
-    /// call is turned into a call to <see cref="Register"/>, which puts the library where
-    /// Carbon's GetLibrary looks first, under the same name.
+    /// DiscordCommand, DiscordPlaceholders, ...).
+    ///
+    /// The engine makes these calls work on Carbon in every extension it fixes, with a helper
+    /// written into the extension. This class does the same for those the engine could not fix
+    /// (a reference that does not resolve), which go on to Carbon as they are: before Carbon
+    /// converts the extension, each such call is turned into a call to <see cref="Register"/>,
+    /// which puts the library where Carbon's GetLibrary looks first, under the same name.
     /// </summary>
     public static class CarbonLibraries
     {

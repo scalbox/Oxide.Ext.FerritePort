@@ -59,34 +59,23 @@ namespace Oxide.Ext.FerritePort
             _logWrite = AccessTools.Method(typeof(CompoundLogger), "Write", new[] { typeof(LogType), typeof(string), typeof(object[]) });
             if (_logWrite != null)
             {
-                _harmony.Patch(_logWrite, prefix: new HarmonyMethod(typeof(SelfInstall), nameof(SelfInstall.BeforeLogWrite)));
+                Patch(_logWrite, new HarmonyMethod(typeof(SelfInstall), nameof(SelfInstall.BeforeLogWrite)), null,
+                    "CompoundLogger.Write: Oxide's warning about this DLL is not dropped");
             }
 
             var compilation = AccessTools.TypeByName("Oxide.Plugins.Compilation");
             var resolveReferencePath = compilation == null
                 ? null
                 : AccessTools.Method(compilation, "ResolveReferencePath", new[] { typeof(string) });
-            if (resolveReferencePath != null)
-            {
-                _harmony.Patch(resolveReferencePath, postfix: new HarmonyMethod(typeof(LoadHooks), nameof(AfterResolveReferencePath)));
-            }
-            else
-            {
-                PortLog.Warning("This Oxide has no Compilation.ResolveReferencePath: plugins compile against the original extension files");
-            }
+            Patch(resolveReferencePath, null, new HarmonyMethod(typeof(LoadHooks), nameof(AfterResolveReferencePath)),
+                "Compilation.ResolveReferencePath: plugins compile against the original extension files");
 
             var compilablePlugin = AccessTools.TypeByName("Oxide.Plugins.CompilablePlugin");
             var addReference = compilation == null || compilablePlugin == null
                 ? null
                 : AccessTools.Method(compilation, "AddReference", new[] { compilablePlugin, typeof(string) });
-            if (addReference != null)
-            {
-                _harmony.Patch(addReference, prefix: new HarmonyMethod(typeof(LoadHooks), nameof(BeforeAddReference)));
-            }
-            else
-            {
-                PortLog.Warning("This Oxide has no Compilation.AddReference: plugins that reference Unity.Mathematics or Unity.Burst are not compiled");
-            }
+            Patch(addReference, new HarmonyMethod(typeof(LoadHooks), nameof(BeforeAddReference)), null,
+                "Compilation.AddReference: plugins that reference Unity.Mathematics or Unity.Burst are not compiled");
 
             var sourceFixer = AccessTools.TypeByName("Oxide.CSharp.CompilerService");
             var applySourceFixer = sourceFixer == null
@@ -95,34 +84,57 @@ namespace Oxide.Ext.FerritePort
             if (applySourceFixer != null)
             {
                 _preprocessor = AccessTools.Field(sourceFixer, "_preprocessor");
-                _harmony.Patch(applySourceFixer, postfix: new HarmonyMethod(typeof(LoadHooks), nameof(AfterSourceFixer)));
-            }
-            else
-            {
-                PortLog.Warning("This Oxide has no CompilerService.ApplySourceFixer: plugins are not fixed");
             }
 
+            Patch(applySourceFixer, null, new HarmonyMethod(typeof(LoadHooks), nameof(AfterSourceFixer)),
+                "CompilerService.ApplySourceFixer: plugins are not fixed");
+
             var fixAssembly = AccessTools.Method(typeof(ExtensionManager), "FixAssembly", new[] { typeof(string), typeof(byte[]) });
-            if (fixAssembly == null)
+            if (!Patch(fixAssembly,
+                new HarmonyMethod(typeof(LoadHooks), nameof(BeforeFixAssembly)),
+                new HarmonyMethod(typeof(LoadHooks), nameof(AfterFixAssembly)),
+                "ExtensionManager.FixAssembly: extensions are not fixed"))
             {
-                PortLog.Warning("This Oxide has no ExtensionManager.FixAssembly: extensions are not fixed");
                 return false;
             }
 
-            _harmony.Patch(fixAssembly,
-                prefix: new HarmonyMethod(typeof(LoadHooks), nameof(BeforeFixAssembly)),
-                postfix: new HarmonyMethod(typeof(LoadHooks), nameof(AfterFixAssembly)));
-
             // Around the whole load, to see whether the extension was loaded in the end.
             var loadExtension = AccessTools.Method(typeof(ExtensionManager), "LoadExtension", new[] { typeof(string) });
-            if (loadExtension != null)
-            {
-                _harmony.Patch(loadExtension,
-                    prefix: new HarmonyMethod(typeof(LoadHooks), nameof(BeforeLoadExtension)),
-                    postfix: new HarmonyMethod(typeof(LoadHooks), nameof(AfterLoadExtension)));
-            }
+            Patch(loadExtension,
+                new HarmonyMethod(typeof(LoadHooks), nameof(BeforeLoadExtension)),
+                new HarmonyMethod(typeof(LoadHooks), nameof(AfterLoadExtension)),
+                "ExtensionManager.LoadExtension: whether extensions are loaded is not recorded");
 
             return true;
+        }
+
+        /// <summary>
+        /// Patches one method, or says in the log what is lost without it. Never throws: the other
+        /// patches, and the load of this extension, go on.
+        /// </summary>
+        /// <param name="method">The method to patch; null when this Oxide lacks it.</param>
+        /// <param name="prefix">The prefix, or null.</param>
+        /// <param name="postfix">The postfix, or null.</param>
+        /// <param name="missing">The method, and what is lost without the patch, for the log.</param>
+        /// <returns>True when the method was patched.</returns>
+        private static bool Patch(MethodInfo method, HarmonyMethod prefix, HarmonyMethod postfix, string missing)
+        {
+            if (method == null)
+            {
+                PortLog.Warning("This Oxide has no " + missing);
+                return false;
+            }
+
+            try
+            {
+                _harmony.Patch(method, prefix, postfix);
+                return true;
+            }
+            catch (Exception exception)
+            {
+                PortLog.Error("Could not patch " + missing, exception);
+                return false;
+            }
         }
 
         /// <summary>
@@ -181,6 +193,7 @@ namespace Oxide.Ext.FerritePort
             {
                 // The original bytes go on to ModFix: a failure here must not stop the load.
                 PortLog.Error("Could not fix " + Path.GetFileName(fileName) + ", passed on as it is", exception);
+                StatusBoard.FixerFailed(StatusBoard.Extensions, Path.GetFileName(fileName), exception);
             }
         }
 

@@ -176,14 +176,18 @@ namespace Oxide.Ext.FerritePort
                 // does not have; the lookup of the loaded extensions is not needed for that, and
                 // at a first start it can miss them. Before, Oxide loads the moved file itself,
                 // unless it already took the copy in its own folder, without the fixes.
+                // An extension in IgnoredExtensions is moved too, because two copies would clash all
+                // the same, but it gets no fix.
+                var ignored = AssemblyFixes.IsLeftAlone(target);
                 if ((ExtensionsLoaded && !same) || loadedFromOxideDir)
                 {
-                    PortLog.Warning(what + ". RESTART THE SERVER to load it, fixed: until then the copy "
-                        + "already loaded, if any, keeps running");
+                    PortLog.Warning(what + ". RESTART THE SERVER to load it" + (ignored ? string.Empty : ", fixed")
+                        + ": until then the copy already loaded, if any, keeps running");
                 }
                 else
                 {
-                    PortLog.Info(what + ". Only one copy is loaded, from oxide/extensions, with the fixes");
+                    PortLog.Info(what + ". Only one copy is loaded, from oxide/extensions"
+                        + (ignored ? string.Empty : ", with the fixes"));
                 }
 
                 return true;

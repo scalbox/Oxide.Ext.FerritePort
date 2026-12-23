@@ -52,26 +52,48 @@ namespace Oxide.Ext.FerritePort
 
             _harmony = new Harmony(HarmonyId);
 
-            Patch(AccessTools.Method(typeof(AssemblyManager), "Convert", new[] { typeof(string), typeof(AddonType), typeof(byte[]).MakeByRefType() }),
+            Patch(Find(typeof(AssemblyManager), "Convert", typeof(string), typeof(AddonType), typeof(byte[]).MakeByRefType()),
                 null, nameof(AfterConverters), null, "AssemblyManager.Convert: what Carbon's conversion leaves undone is not finished");
 
-            Patch(AccessTools.Method(typeof(AssemblyContexts), "Fix", new[] { typeof(string), typeof(byte[]) }),
+            Patch(Find(typeof(AssemblyContexts), "Fix", typeof(string), typeof(byte[])),
                 null, nameof(AfterFerriteFixer), null, "AssemblyContexts.Fix: the verdict of Ferrite's fixer is not recorded");
 
-            Patch(AccessTools.Method(typeof(ExtensionManager), "Load", new[] { typeof(string), typeof(string) }),
+            Patch(Find(typeof(ExtensionManager), "Load", typeof(string), typeof(string)),
                 nameof(BeforeLoadExtension), null, nameof(AfterLoadExtension),
                 "ExtensionManager.Load: whether extensions are loaded is not recorded");
 
-            Patch(AccessTools.Method(typeof(ExtensionManager.Resolver), "Resolve", new[] { typeof(AssemblyNameReference) }),
+            Patch(Find(typeof(ExtensionManager.Resolver), "Resolve", typeof(AssemblyNameReference)),
                 null, nameof(AfterResolve), null, "ExtensionManager.Resolver: extensions with .NET enum defaults may not load");
 
-            Patch(AccessTools.Method(typeof(FerriteCompilation), "Fix",
-                    new[] { typeof(string), typeof(string), typeof(IEnumerable<string>), typeof(string) }),
+            Patch(Find(typeof(FerriteCompilation), "Fix", typeof(string), typeof(string), typeof(IEnumerable<string>), typeof(string)),
                 null, nameof(AfterSourceFixer), null, "FerriteCompilation.Fix: plugins are not fixed");
 
-            Patch(AccessTools.Method(typeof(ScriptCompilationThread), "Start"),
+            Patch(Find(typeof(ScriptCompilationThread), "Start"),
                 nameof(BeforeCompilation), null, null,
                 "ScriptCompilationThread.Start: plugins that reference Unity.Mathematics or Unity.Burst are compiled without it");
+        }
+
+        /// <summary>
+        /// A method of Carbon by its name and first parameters. Carbon's Ferrite build changes
+        /// often and adds parameters at the end (FerriteCompilation.Fix got a fifth one, isQuiet):
+        /// the hooks read only the parameters named here, so such a method is still the right one.
+        /// </summary>
+        /// <param name="type">The class that declares the method.</param>
+        /// <param name="name">The method's name.</param>
+        /// <param name="parameters">The types of its first parameters.</param>
+        /// <returns>
+        /// The method with exactly these parameters, otherwise the one with the fewest more; null
+        /// when there is none.
+        /// </returns>
+        private static MethodInfo Find(Type type, string name, params Type[] parameters)
+        {
+            return AccessTools.GetDeclaredMethods(type)
+                .Where(m => m.Name == name && !m.IsGenericMethodDefinition)
+                .Select(m => new { Method = m, Types = m.GetParameters().Select(p => p.ParameterType).ToArray() })
+                .Where(m => m.Types.Length >= parameters.Length && m.Types.Take(parameters.Length).SequenceEqual(parameters))
+                .OrderBy(m => m.Types.Length)
+                .Select(m => m.Method)
+                .FirstOrDefault();
         }
 
         /// <summary>Removes the converter and every patch made here, when the server shuts down.</summary>
@@ -159,7 +181,8 @@ namespace Oxide.Ext.FerritePort
                     var fixedData = AssemblyFixes.Fix(path, raw) ?? raw;
                     if (!AssemblyFixes.IsLeftAlone(path))
                     {
-                        // The libraries it registers, which Carbon's conversion would drop.
+                        // The libraries it registers, which Carbon's conversion would drop: the
+                        // engine has done it already, unless it could not fix the extension.
                         fixedData = CarbonLibraries.Redirect(Path.GetFileName(file), fixedData) ?? fixedData;
                     }
 
@@ -174,6 +197,7 @@ namespace Oxide.Ext.FerritePort
                 catch (Exception exception)
                 {
                     PortLog.Error("Could not fix " + file + ", passed on as it is", exception);
+                    StatusBoard.FixerFailed(StatusBoard.Extensions, Path.GetFileName(file), exception);
                     return ConversionResult.Skip;
                 }
             }
@@ -355,10 +379,10 @@ namespace Oxide.Ext.FerritePort
         /// Prefix on ScriptCompilationThread.Start, before Carbon looks for the references of the
         /// '// Reference:' lines, which it read before any source fixer ran:
         ///   - the names that are Unity assemblies Ferrite lacks are replaced with the Ferrite ones;
-        ///   - JetBrains.Annotations is added when a source uses it. Oxide gives that assembly to
-        ///     every plugin, Carbon only to those that ask for it. The plugin fixer adds the line
-        ///     to the source, as the converter does, but on the server Carbon has read the lines
-        ///     already.
+        ///   - JetBrains.Annotations is added when a source uses it and this Carbon does not give it
+        ///     to every plugin. Oxide and Carbon's current build do, earlier builds of Carbon gave
+        ///     it only to those that asked. The plugin fixer adds the line to the source, as the
+        ///     converter does, but on the server Carbon has read the lines already.
         /// </summary>
         /// <param name="__instance">The compilation about to start.</param>
         private static void BeforeCompilation(ScriptCompilationThread __instance)
@@ -378,10 +402,11 @@ namespace Oxide.Ext.FerritePort
 
                 var sources = __instance.Sources;
                 if (!references.Contains(JetBrainsAnnotations, StringComparer.OrdinalIgnoreCase) && sources != null
-                    && sources.Any(s => s != null && s.Content != null && JetBrainsUse.IsMatch(s.Content)))
+                    && sources.Any(s => s != null && s.Content != null && JetBrainsUse.IsMatch(s.Content))
+                    && !GivenToEveryPlugin(JetBrainsAnnotations))
                 {
                     references.Add(JetBrainsAnnotations);
-                    PortLog.Info((plugin ?? "a plugin") + ": uses JetBrains.Annotations, which Carbon gives only to the plugins"
+                    PortLog.Info((plugin ?? "a plugin") + ": uses JetBrains.Annotations, which this Carbon gives only to the plugins"
                         + " that reference it: referenced");
                 }
 
@@ -391,6 +416,16 @@ namespace Oxide.Ext.FerritePort
             {
                 PortLog.Error("Could not check the references of a plugin", exception);
             }
+        }
+
+        /// <summary>Whether Carbon references an assembly in every plugin (AssemblyManager.RefWhitelist).</summary>
+        /// <param name="assembly">The assembly's name, without .dll.</param>
+        /// <returns>True when it is in the list; false when it is not, or this Carbon has no such list.</returns>
+        private static bool GivenToEveryPlugin(string assembly)
+        {
+            var property = AccessTools.Property(typeof(AssemblyManager), "RefWhitelist");
+            var names = property != null ? property.GetValue(Services.Assemblies) as IEnumerable<string> : null;
+            return names != null && names.Contains(assembly, StringComparer.OrdinalIgnoreCase);
         }
 
         /// <summary>The assembly of JetBrains' attributes, in carbon/managed/lib.</summary>
